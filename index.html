@@ -547,6 +547,7 @@
     const touchDevice = navigator.maxTouchPoints > 0 && window.matchMedia('(pointer: coarse)').matches;
     const PROJ_CAP = 80;
     let projectiles = [];
+    let damageNumbers = [];
     const projKinds = {
       rifle: { kind: 'bullet', speed: 520 }, scout: { kind: 'arrow', speed: 380 },
       lancer: { kind: 'bolt', speed: 440 }, raider: { kind: 'spear', speed: 320 },
@@ -593,8 +594,36 @@
       if (projectiles.length >= PROJ_CAP) return;
       const pk = projKinds[src.kind];
       if (!pk) return;
+      const crit = Math.random() < 0.12;
+      const finalDmg = crit ? Math.round(damage * 1.6) : damage;
       const dx = tgt.x - src.x, dy = tgt.y - src.y, d = Math.hypot(dx, dy) || 1;
-      projectiles.push({ x: src.x, y: src.y, vx: dx / d * pk.speed, vy: dy / d * pk.speed, damage, src, tgt, kind: pk.kind, life: 3.0 });
+      projectiles.push({ x: src.x, y: src.y, vx: dx / d * pk.speed, vy: dy / d * pk.speed, damage: finalDmg, crit, src, tgt, kind: pk.kind, life: 3.0 });
+    }
+    function spawnImpact(x, y, projKind) {
+      const colors = { bullet: '#e8e1c8', arrow: '#c7b16f', bolt: '#d5d7c8', spear: '#c88d66', orb: '#c6969f' };
+      const col = colors[projKind] || '#e8e1c8';
+      for (let j = 0, n = Math.floor(rand(4, 7)); j < n; j++) {
+        const a = rand(0, Math.PI * 2), s = rand(40, 100);
+        emitParticle('spark', x, y, Math.cos(a) * s, Math.sin(a) * s, rand(0.2, 0.4), col, rand(1.5, 3), 0);
+      }
+    }
+    function spawnBlood(x, y) {
+      for (let j = 0; j < 3; j++) {
+        const a = rand(0, Math.PI * 2), s = rand(20, 50);
+        emitParticle('blood', x + rand(-4, 4), y + rand(-4, 4), Math.cos(a) * s, Math.sin(a) * s, rand(0.3, 0.5), '#7a2828', rand(1.5, 2.5), 80);
+      }
+    }
+    function spawnDeath(unit) {
+      const d = def(unit);
+      emitParticle('ring', unit.x, unit.y, 0, 0, 0.5, d.color, 4, 0);
+      for (let j = 0, n = Math.floor(rand(4, 7)); j < n; j++) {
+        const a = rand(0, Math.PI * 2), s = rand(60, 120);
+        emitParticle('bone', unit.x + rand(-4, 4), unit.y + rand(-4, 4), Math.cos(a) * s, Math.sin(a) * s, rand(4, 6), 'rgba(200,190,140,0.7)', rand(1.5, 3), 60);
+      }
+    }
+    function spawnDmgNum(x, y, value, crit, tgt) {
+      if (damageNumbers.length >= 30) damageNumbers.shift();
+      damageNumbers.push({ x, y, value, life: 0.7, maxLife: 0.7, crit, red: tgt.side === 'player' });
     }
     function resetCampaign() {
       stageIndex = 0;
@@ -609,7 +638,7 @@
       drag = null;
       commandMarkers = [];
       particles = []; pHead = 0; pLive = 0;
-      projectiles = [];
+      projectiles = []; damageNumbers = [];
       stage.player.forEach(kind => units.push(createUnit(kind, rand(60, 210), rand(185, 415))));
       stage.enemy.forEach(kind => units.push(createUnit(kind, rand(585, 745), rand(170, 430))));
       last = performance.now();
@@ -719,6 +748,7 @@
       if (name === "stage") { tone(330, 0.12, "triangle", 0.05); setTimeout(() => tone(440, 0.14, "triangle", 0.05), 100); }
       if (name === "victory") [392, 494, 587, 784].forEach((f, i) => setTimeout(() => tone(f, 0.22, "triangle", 0.08), i * 95));
       if (name === "defeat") [220, 165, 110].forEach((f, i) => setTimeout(() => tone(f, 0.28, "sawtooth", 0.07), i * 120));
+      if (name === "crit") { tone(1060, 0.05, "sine", 0.06); tone(1400, 0.04, "sine", 0.04); }
     }
     function unitAt(x, y, side) {
       for (let i = units.length - 1; i >= 0; i--) {
@@ -831,8 +861,14 @@
           if (projKinds[unit.kind]) {
             spawnProjectile(unit, unit.attackTarget, d.damage);
           } else {
-            unit.attackTarget.hp -= d.damage;
+            const crit = Math.random() < 0.12;
+            const finalDmg = crit ? Math.round(d.damage * 1.6) : d.damage;
+            unit.attackTarget.hp -= finalDmg;
             unit.attackTarget.flash = 0.22;
+            const tdr = unitDefs[unit.attackTarget.kind].radius;
+            spawnBlood(unit.attackTarget.x, unit.attackTarget.y);
+            spawnDmgNum(unit.attackTarget.x, unit.attackTarget.y - tdr - 6, finalDmg, crit, unit.attackTarget);
+            if (crit) playSound('crit');
           }
           unit.flash = 0.14;
           unit.attackCooldown = d.interval;
@@ -861,6 +897,11 @@
         if (p.tgt && p.tgt.hp > 0 && Math.hypot(p.x - p.tgt.x, p.y - p.tgt.y) <= unitDefs[p.tgt.kind].radius + 2) {
           p.tgt.hp -= p.damage;
           p.tgt.flash = 0.22;
+          const tr = unitDefs[p.tgt.kind].radius;
+          spawnImpact(p.x, p.y, p.kind);
+          spawnBlood(p.x, p.y);
+          spawnDmgNum(p.tgt.x, p.tgt.y - tr - 6, p.damage, p.crit, p.tgt);
+          if (p.crit) playSound('crit');
           p.life = 0;
         }
       }
@@ -868,7 +909,7 @@
     function cullDead() {
       let dead = 0;
       units.forEach(unit => {
-        if (unit.hp <= 0) dead++;
+        if (unit.hp <= 0) { dead++; spawnDeath(unit); }
         if (unit.attackTarget && unit.attackTarget.hp <= 0) unit.attackTarget = null;
       });
       if (dead) playSound("death");
@@ -901,8 +942,12 @@
           p.x += p.vx * dt;
           p.y += p.vy * dt;
           p.vy += p.gravity * dt;
+          if (p.kind === 'bone' && p.t > 0.5) { p.vx *= Math.pow(0.08, dt); p.vy *= Math.pow(0.08, dt); p.gravity = 0; }
         }
       }
+    }
+    function updateDamageNumbers(dt) {
+      damageNumbers = damageNumbers.filter(n => (n.life -= dt) > 0);
     }
     function update(dt) {
       commandMarkers = commandMarkers.filter(marker => (marker.life -= dt) > 0);
@@ -915,6 +960,7 @@
       cullDead();
       checkEnd();
       updateParticles(dt);
+      updateDamageNumbers(dt);
     }
     function hpColor(t) {
       const low = [178, 67, 52], high = [91, 157, 82];
@@ -1185,9 +1231,58 @@
           ctx.beginPath();
           ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
           ctx.fill();
+        } else if (p.kind === 'spark') {
+          const frac = clamp01(p.life / p.maxLife);
+          ctx.globalAlpha = frac;
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size * Math.max(0.2, frac), 0, Math.PI * 2);
+          ctx.fill();
+        } else if (p.kind === 'blood') {
+          ctx.globalAlpha = clamp01(p.life / p.maxLife) * 0.65;
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (p.kind === 'bone') {
+          const frac = clamp01(p.life / p.maxLife);
+          ctx.globalAlpha = frac < 0.15 ? frac * 0.8 : frac * 0.55;
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (p.kind === 'ring') {
+          const age = p.maxLife - p.life;
+          const r = p.size + (age / p.maxLife) * 32;
+          ctx.globalAlpha = (p.life / p.maxLife) * 0.7;
+          ctx.strokeStyle = p.color;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+          ctx.stroke();
         }
       }
       ctx.globalAlpha = 1;
+    }
+    function drawDamageNumbers() {
+      damageNumbers.forEach(n => {
+        const t = 1 - n.life / n.maxLife;
+        ctx.globalAlpha = n.life / n.maxLife;
+        if (n.crit) {
+          ctx.fillStyle = '#c7b16f';
+          ctx.font = 'bold 13px "Palatino Linotype", Palatino, Georgia, serif';
+        } else if (n.red) {
+          ctx.fillStyle = '#bd5d45';
+          ctx.font = 'bold 11px Inter, ui-sans-serif, system-ui, sans-serif';
+        } else {
+          ctx.fillStyle = '#e8e1c8';
+          ctx.font = 'bold 11px Inter, ui-sans-serif, system-ui, sans-serif';
+        }
+        ctx.textAlign = 'center';
+        ctx.fillText(n.value, n.x, n.y - t * 24);
+      });
+      ctx.globalAlpha = 1;
+      ctx.textAlign = 'left';
     }
     function render() {
       const stage = stages[stageIndex];
@@ -1200,6 +1295,7 @@
       drawUnits();
       drawHpBars();
       drawCommandMarkers();
+      drawDamageNumbers();
       drawDrag();
     }
     function loop(now) {
