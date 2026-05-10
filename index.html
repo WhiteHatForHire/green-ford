@@ -391,6 +391,41 @@
       font-family: var(--title-font); font-size: clamp(32px, 5vw, 48px);
       letter-spacing: 0.14em; text-transform: uppercase; color: var(--ivory);
     }
+    .choice-card {
+      position: absolute;
+      left: 50%; top: 50%;
+      width: min(480px, calc(100% - 36px));
+      transform: translate(-50%, -50%);
+      background: var(--panel-strong);
+      border: 1px solid rgba(230, 238, 210, 0.42);
+      border-radius: 14px;
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.58);
+      padding: 22px;
+      text-align: center;
+      pointer-events: auto;
+      display: none;
+      z-index: 4;
+    }
+    .choice-card.visible { display: block; }
+    .choice-card-title {
+      font-family: var(--title-font);
+      font-size: 26px;
+      letter-spacing: 0.10em;
+      text-transform: uppercase;
+      color: var(--ivory);
+      margin-bottom: 6px;
+    }
+    .choice-card-sub { font-size: 13px; color: var(--muted); margin-bottom: 18px; }
+    .choice-options { display: flex; flex-direction: column; gap: 10px; }
+    .choice-option {
+      display: flex; flex-direction: column; align-items: flex-start;
+      height: auto; min-width: unset; width: 100%; padding: 12px 16px; text-align: left;
+    }
+    .choice-option-title { font-size: 13px; font-weight: 700; }
+    .choice-option-desc {
+      font-size: 12px; color: var(--muted); margin-top: 3px;
+      text-transform: none; letter-spacing: 0; font-weight: normal;
+    }
     @media (max-width: 720px) {
       body { padding: 0; }
       .game-shell {
@@ -438,6 +473,11 @@
         <div class="end-subtitle" id="endSubtitle">The next raid is forming.</div>
         <button class="ui-button" id="endButton" type="button">Next Stage</button>
       </section>
+      <div class="choice-card" id="choiceCard">
+        <div class="choice-card-title">Choose a Boon</div>
+        <div class="choice-card-sub" id="choiceCardSub">Your company rests between battles.</div>
+        <div class="choice-options" id="choiceOptions"></div>
+      </div>
       <div class="pause-overlay" id="pauseOverlay">
         <div class="pause-title">Paused</div>
         <button class="ui-button" id="resumeGame" type="button">Resume</button>
@@ -498,7 +538,9 @@
       raider: { side: "enemy", maxHp: 80, speed: 62, range: 55, interval: 1.5, damage: 10, radius: 12, color: "#9f4638", accent: "#d69b6e", shape: "triangle", bar: 24 },
       brute: { side: "enemy", maxHp: 150, speed: 42, range: 42, interval: 1.9, damage: 20, radius: 15, color: "#7d332d", accent: "#c88d66", shape: "block", bar: 30 },
       skirmisher: { side: "enemy", maxHp: 62, speed: 86, range: 72, interval: 1.15, damage: 8, radius: 10, color: "#b26036", accent: "#d7a56e", shape: "kite", bar: 22 },
-      shaman: { side: "enemy", maxHp: 92, speed: 52, range: 88, interval: 2.1, damage: 18, radius: 12, color: "#7f3e55", accent: "#c6969f", shape: "star", bar: 24 }
+      shaman: { side: "enemy", maxHp: 92, speed: 52, range: 88, interval: 2.1, damage: 18, radius: 12, color: "#7f3e55", accent: "#c6969f", shape: "star", bar: 24 },
+      ranger: { side: "player", maxHp: 66, speed: 84, range: 120, interval: 1.4, damage: 10, radius: 10, color: "#7a9f62", accent: "#e4f0d0", shape: "circle", bar: 22 },
+      medic: { side: "player", maxHp: 80, speed: 76, range: 44, interval: 2.0, damage: 6, radius: 10, color: "#8faa8c", accent: "#e8f5e0", shape: "circle", bar: 22 }
     };
     const stages = [
       { name: "Green Ford", bg: "#2b4a1f", terrain: "#172f12", player: ["rifle","rifle","rifle","rifle","scout","guard"], enemy: ["raider","raider","raider","raider","skirmisher"], polys: [{points:[[14,36],[154,18],[218,74],[190,134],[82,122],[28,92]],type:'forest'},{points:[[304,42],[438,28],[518,86],[492,148],[382,156],[286,112]],type:'forest'},{points:[[574,52],[760,22],[794,124],[704,182],[604,142]],type:'forest'},{points:[[62,454],[178,418],[250,488],[214,578],[84,566],[28,514]],type:'forest'},{points:[[456,420],[616,392],[752,468],[706,574],[544,590],[420,528]],type:'forest'},{points:[[580,260],[700,242],[748,322],[688,382],[598,362]],type:'ridge'},{points:[[270,440],[390,420],[430,490],[382,550],[262,548],[220,480]],type:'mire'}] },
@@ -536,7 +578,10 @@
       creditsCard: document.getElementById("creditsCard"),
       pauseOverlay: document.getElementById("pauseOverlay"),
       resumeGame: document.getElementById("resumeGame"),
-      abilityBtn: document.getElementById("abilityBtn")
+      abilityBtn: document.getElementById("abilityBtn"),
+      choiceCard: document.getElementById("choiceCard"),
+      choiceOptions: document.getElementById("choiceOptions"),
+      choiceCardSub: document.getElementById("choiceCardSub")
     };
     let units = [];
     let selected = new Set();
@@ -583,8 +628,10 @@
     const projKinds = {
       rifle: { kind: 'bullet', speed: 520 }, scout: { kind: 'arrow', speed: 380 },
       lancer: { kind: 'bolt', speed: 440 }, raider: { kind: 'spear', speed: 320 },
-      skirmisher: { kind: 'arrow', speed: 380 }, shaman: { kind: 'orb', speed: 240 }
+      skirmisher: { kind: 'arrow', speed: 380 }, shaman: { kind: 'orb', speed: 240 },
+      ranger: { kind: 'arrow', speed: 400 }
     };
+    let campaign = { survivors: [], unlockedKinds: [] };
 
     function loadSettings() {
       try { return { ...defaults, ...JSON.parse(localStorage.getItem("greenFordSettings") || "{}") }; }
@@ -622,7 +669,7 @@
     }
     function createUnit(kind, x, y) {
       const d = unitDefs[kind];
-      return { id: nextId++, side: d.side, kind, x, y, vx: 0, vy: 0, hp: d.maxHp, maxHp: d.maxHp, facing: d.side === "player" ? 0 : Math.PI, moveTarget: null, attackTarget: null, attackCooldown: rand(0, 0.4), aiTimer: rand(0, 0.5), flash: 0, pulse: 0, dustTimer: 0, holdPosition: false, attackMove: false, abilityCd: d.side === 'enemy' ? rand(2, 5) : 0, aimedShot: false, bracing: false, charging: false, chargeTarget: null, abilityTimer: 0, kiting: false, wardApplied: false, wardActive: false, wardTimer: 0, wardShield: 0 };
+      return { id: nextId++, side: d.side, kind, x, y, vx: 0, vy: 0, hp: d.maxHp, maxHp: d.maxHp, facing: d.side === "player" ? 0 : Math.PI, moveTarget: null, attackTarget: null, attackCooldown: rand(0, 0.4), aiTimer: rand(0, 0.5), flash: 0, pulse: 0, dustTimer: 0, holdPosition: false, attackMove: false, abilityCd: (d.side === 'enemy' || kind === 'medic') ? rand(2, 5) : 0, aimedShot: false, bracing: false, charging: false, chargeTarget: null, abilityTimer: 0, kiting: false, wardApplied: false, wardActive: false, wardTimer: 0, wardShield: 0 };
     }
     function emitParticle(kind, x, y, vx, vy, life, color, size, gravity) {
       if (touchDevice && kind === 'dust') return;
@@ -667,10 +714,11 @@
     }
     function spawnDmgNum(x, y, value, crit, tgt) {
       if (damageNumbers.length >= 30) damageNumbers.shift();
-      damageNumbers.push({ x, y, value, life: 0.7, maxLife: 0.7, crit, red: tgt.side === 'player' });
+      damageNumbers.push({ x, y, value, life: 0.7, maxLife: 0.7, crit, red: tgt.side === 'player', heal: !!tgt.heal });
     }
     function resetCampaign() {
       stageIndex = 0;
+      campaign = { survivors: [], unlockedKinds: [] };
       startStage();
     }
     function startStage() {
@@ -683,7 +731,10 @@
       commandMarkers = [];
       particles = []; pHead = 0; pLive = 0;
       projectiles = []; damageNumbers = [];
-      stage.player.forEach(kind => units.push(createUnit(kind, rand(60, 210), rand(185, 415))));
+      const roster = campaign.survivors.length > 0
+        ? campaign.survivors
+        : stage.player.map(k => ({ kind: k, hp: unitDefs[k].maxHp, maxHp: unitDefs[k].maxHp }));
+      roster.forEach(s => { const u = createUnit(s.kind, rand(60, 210), rand(185, 415)); u.hp = s.hp; u.maxHp = s.maxHp; units.push(u); });
       stage.enemy.forEach(kind => units.push(createUnit(kind, rand(585, 745), rand(170, 430))));
       last = performance.now();
       pickStageTrack();
@@ -719,6 +770,8 @@
       else if (kind === 'guard')  tone(220, 0.10, "square", 0.06);
       else if (kind === 'brute')  sweep(200, 80, 0.18, "square", 0.07);
       else if (kind === 'raider') sweep(500, 200, 0.10, "sawtooth", 0.05);
+      else if (kind === 'ranger') tone(500, 0.05, "triangle", 0.04);
+      else if (kind === 'medic') tone(240, 0.07, "sine", 0.04);
       else if (kind === 'skirmisher') tone(520, 0.05, "triangle", 0.04);
       else if (kind === 'shaman') { tone(660, 0.12, "sine", 0.05); tone(880, 0.10, "sine", 0.03); }
     }
@@ -1022,7 +1075,7 @@
         const onRidge = terrainAt(unit.x, unit.y) === 'ridge';
         const fireRange = ((unit.kind === 'rifle' && unit.aimedShot) ? d.range * 1.3 : d.range) * (onRidge ? 1.15 : 1);
         if (unit.attackTarget && unit.attackTarget.hp > 0 && dist(unit, unit.attackTarget) <= fireRange && unit.attackCooldown <= 0) {
-          const tgtForest = projKinds[unit.kind] && terrainAt(unit.attackTarget.x, unit.attackTarget.y) === 'forest' && Math.random() < 0.25;
+          const tgtForest = projKinds[unit.kind] && unit.kind !== 'ranger' && terrainAt(unit.attackTarget.x, unit.attackTarget.y) === 'forest' && Math.random() < 0.25;
           if (!tgtForest) {
             if (projKinds[unit.kind]) {
               const dmg = Math.round(((unit.kind === 'rifle' && unit.aimedShot) ? d.damage * 2 : d.damage) * (onRidge ? 1.1 : 1));
@@ -1100,7 +1153,10 @@
       const players = units.filter(unit => unit.side === "player");
       if (players.length === 0) { state = "defeat"; playSound("defeat"); triggerShake(6, 0.4); }
       else if (enemies.length === 0 && stageIndex >= stages.length - 1) { state = "complete"; playSound("victory"); triggerShake(6, 0.4); }
-      else if (enemies.length === 0) { state = "stageClear"; playSound("victory"); triggerShake(6, 0.4); }
+      else if (enemies.length === 0) {
+        campaign.survivors = players.map(u => ({ kind: u.kind, hp: u.hp, maxHp: u.maxHp }));
+        state = "stageClear"; playSound("victory"); triggerShake(6, 0.4);
+      }
     }
     function updateParticles(dt) {
       pLive = 0;
@@ -1127,6 +1183,20 @@
     function updateDamageNumbers(dt) {
       damageNumbers = damageNumbers.filter(n => (n.life -= dt) > 0);
     }
+    function updateMedics(dt) {
+      units.forEach(unit => {
+        if (unit.kind !== 'medic' || unit.hp <= 0) return;
+        unit.abilityCd -= dt;
+        if (unit.abilityCd > 0) return;
+        unit.abilityCd = 6;
+        unit.pulse = 0.5;
+        units.forEach(ally => {
+          if (ally.hp <= 0 || ally.side !== 'player' || dist(unit, ally) > 80) return;
+          const heal = Math.min(ally.maxHp - ally.hp, 12);
+          if (heal > 0) { ally.hp += heal; spawnDmgNum(ally.x, ally.y - def(ally).radius - 6, heal, false, { heal: true }); }
+        });
+      });
+    }
     function update(dt) {
       commandMarkers = commandMarkers.filter(marker => (marker.life -= dt) > 0);
       shake.t = Math.max(0, shake.t - dt);
@@ -1136,6 +1206,7 @@
       updateEnemyAI(dt);
       updateEnemyAbilities(dt);
       updatePlayerAutoAttack();
+      updateMedics(dt);
       updateUnits(dt);
       updateCombat(dt);
       updateProjectiles(dt);
@@ -1502,6 +1573,9 @@
         if (n.crit) {
           ctx.fillStyle = '#c7b16f';
           ctx.font = 'bold 13px "Palatino Linotype", Palatino, Georgia, serif';
+        } else if (n.heal) {
+          ctx.fillStyle = '#7bc87f';
+          ctx.font = 'bold 11px Inter, ui-sans-serif, system-ui, sans-serif';
         } else if (n.red) {
           ctx.fillStyle = '#bd5d45';
           ctx.font = 'bold 11px Inter, ui-sans-serif, system-ui, sans-serif';
@@ -1510,7 +1584,7 @@
           ctx.font = 'bold 11px Inter, ui-sans-serif, system-ui, sans-serif';
         }
         ctx.textAlign = 'center';
-        ctx.fillText(n.value, n.x, n.y - t * 24);
+        ctx.fillText(n.heal ? `+${n.value}` : n.value, n.x, n.y - t * 24);
       });
       ctx.globalAlpha = 1;
       ctx.textAlign = 'left';
@@ -1563,7 +1637,7 @@
         dom.abilityBtn.style.display = '';
       } else { dom.abilityBtn.style.display = 'none'; }
       dom.tutorial.classList.toggle("faded", tutorialUsed);
-      dom.endPanel.classList.toggle("visible", state !== "playing" && gameStarted);
+      dom.endPanel.classList.toggle("visible", state !== "playing" && state !== "choosing" && gameStarted);
       if (state === "stageClear") { dom.endTitle.textContent = "Stage Clear"; dom.endSubtitle.textContent = "The next raid is forming."; dom.endButton.textContent = "Next Stage"; }
       if (state === "complete") { dom.endTitle.textContent = "Campaign Won"; dom.endSubtitle.textContent = "All raider camps are broken."; dom.endButton.textContent = "Restart"; }
       if (state === "defeat") { dom.endTitle.textContent = "Defeated"; dom.endSubtitle.textContent = "Your company has fallen."; dom.endButton.textContent = "Restart"; }
@@ -1624,6 +1698,45 @@
         unit.chargeTarget = nearest; unit.charging = true; unit.abilityTimer = 2;
       }
       unit.abilityCd = adef.cd;
+    }
+    function applyReinforce() {
+      const kinds = [...new Set(campaign.survivors.map(s => s.kind))];
+      for (let i = 0; i < 2; i++) {
+        const kind = kinds[Math.floor(Math.random() * kinds.length)];
+        campaign.survivors.push({ kind, hp: unitDefs[kind].maxHp, maxHp: unitDefs[kind].maxHp });
+      }
+    }
+    function applySurgeon() {
+      campaign.survivors.forEach(s => { s.maxHp += 10; s.hp = s.maxHp; });
+    }
+    function applyRecruit(kind) {
+      campaign.unlockedKinds.push(kind);
+      campaign.survivors.push({ kind, hp: unitDefs[kind].maxHp, maxHp: unitDefs[kind].maxHp });
+    }
+    function showChoiceCard() {
+      state = 'choosing';
+      updateHud();
+      const recruitKind = stageIndex === 2 ? 'ranger' : 'medic';
+      const recruitLabel = recruitKind === 'ranger' ? 'Ranger' : 'Medic';
+      const recruitDesc = recruitKind === 'ranger' ? 'Long-range archer — fires over forest' : 'Heals nearby allies on an automatic pulse';
+      const opts = [
+        { title: 'Reinforcements', desc: '+2 units of your existing types', fn: applyReinforce },
+        { title: 'Field Surgeon', desc: 'All survivors heal to full and gain +10 max HP', fn: applySurgeon },
+        { title: `Recruit ${recruitLabel}`, desc: recruitDesc, fn: () => applyRecruit(recruitKind) }
+      ];
+      dom.choiceOptions.innerHTML = '';
+      opts.forEach(opt => {
+        const btn = document.createElement('button');
+        btn.className = 'choice-option ui-button';
+        btn.innerHTML = `<span class="choice-option-title">${opt.title}</span><span class="choice-option-desc">${opt.desc}</span>`;
+        btn.addEventListener('click', () => {
+          opt.fn();
+          dom.choiceCard.classList.remove('visible');
+          startStage();
+        });
+        dom.choiceOptions.appendChild(btn);
+      });
+      dom.choiceCard.classList.add('visible');
     }
     function togglePause() {
       if (!gameStarted || (state !== "playing" && !paused)) return;
@@ -1740,8 +1853,10 @@
     dom.tutorialToggle.addEventListener("change", () => { settings.showTutorial = dom.tutorialToggle.checked; saveSettings(); applyAudioSettings(); });
     dom.backdrop.addEventListener("pointerdown", event => { if (event.target === dom.backdrop) closeSettings(); });
     dom.endButton.addEventListener("click", () => {
-      if (state === "stageClear") { stageIndex++; startStage(); }
-      else resetCampaign();
+      if (state === "stageClear") {
+        stageIndex++;
+        if (stageIndex >= 2) { showChoiceCard(); } else { startStage(); }
+      } else { resetCampaign(); }
     });
     dom.credits.addEventListener("click", skipCredits);
     dom.resumeGame.addEventListener("click", togglePause);
