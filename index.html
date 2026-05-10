@@ -761,8 +761,11 @@
       selected = new Set();
       nextId = 1;
       state = "playing";
+      transitionPending = null;
+      transitionFade = 0;
       drag = null;
       commandMarkers = [];
+      dom.choiceCard.classList.remove('visible');
       particles = []; pHead = 0; pLive = 0;
       projectiles = []; damageNumbers = [];
       objectiveTimer = 0; objectiveHeld = 0; waveIndex = 0; waveTimer = 0;
@@ -1929,14 +1932,15 @@
     function showChoiceCard() {
       state = 'choosing';
       updateHud();
-      const recruitKind = stageIndex === 2 ? 'ranger' : 'medic';
+      const recruitKind = stageIndex <= 1 ? 'ranger' : 'medic';
       const recruitLabel = recruitKind === 'ranger' ? 'Ranger' : 'Medic';
       const recruitDesc = recruitKind === 'ranger' ? 'Long-range archer — fires over forest' : 'Heals nearby allies on an automatic pulse';
+      const canRecruit = !campaign.unlockedKinds.includes(recruitKind);
       const opts = [
         { title: 'Reinforcements', desc: '+2 units of your existing types', fn: applyReinforce },
-        { title: 'Field Surgeon', desc: 'All survivors heal to full and gain +10 max HP', fn: applySurgeon },
-        { title: `Recruit ${recruitLabel}`, desc: recruitDesc, fn: () => applyRecruit(recruitKind) }
+        { title: 'Field Surgeon', desc: 'All survivors heal to full and gain +10 max HP', fn: applySurgeon }
       ];
+      if (canRecruit) opts.push({ title: `Recruit ${recruitLabel}`, desc: recruitDesc, fn: () => applyRecruit(recruitKind) });
       dom.choiceOptions.innerHTML = '';
       opts.forEach(opt => {
         const btn = document.createElement('button');
@@ -2070,7 +2074,7 @@
     dom.endButton.addEventListener("click", () => {
       if (state === "stageClear") {
         stageIndex++;
-        if (stageIndex >= 2) { showChoiceCard(); } else { startStage(); }
+        showChoiceCard();
       } else { resetCampaign(); }
     });
     dom.credits.addEventListener("click", skipCredits);
