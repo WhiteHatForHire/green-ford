@@ -540,6 +540,11 @@
     let tutorialUsed = false;
     const defaults = { musicVolume: 0.45, sfxVolume: 0.8, muted: false, showTutorial: true };
     const settings = loadSettings();
+    const PARTICLE_CAP = 400;
+    let particles = [];
+    let pHead = 0;
+    let pLive = 0;
+    const touchDevice = navigator.maxTouchPoints > 0 && window.matchMedia('(pointer: coarse)').matches;
 
     function loadSettings() {
       try { return { ...defaults, ...JSON.parse(localStorage.getItem("greenFordSettings") || "{}") }; }
@@ -565,7 +570,17 @@
     }
     function createUnit(kind, x, y) {
       const d = unitDefs[kind];
-      return { id: nextId++, side: d.side, kind, x, y, vx: 0, vy: 0, hp: d.maxHp, maxHp: d.maxHp, facing: d.side === "player" ? 0 : Math.PI, moveTarget: null, attackTarget: null, attackCooldown: rand(0, 0.4), aiTimer: rand(0, 0.5), flash: 0, pulse: 0 };
+      return { id: nextId++, side: d.side, kind, x, y, vx: 0, vy: 0, hp: d.maxHp, maxHp: d.maxHp, facing: d.side === "player" ? 0 : Math.PI, moveTarget: null, attackTarget: null, attackCooldown: rand(0, 0.4), aiTimer: rand(0, 0.5), flash: 0, pulse: 0, dustTimer: 0 };
+    }
+    function emitParticle(kind, x, y, vx, vy, life, color, size, gravity) {
+      if (touchDevice && kind === 'dust') return;
+      if (kind !== 'firefly' && pLive > 350) return;
+      const p = { kind, x, y, vx, vy, life, maxLife: life, color, size, gravity: gravity || 0, t: 0, phase: rand(0, 6.28) };
+      if (particles.length < PARTICLE_CAP) { particles.push(p); } else { particles[pHead] = p; pHead = (pHead + 1) % PARTICLE_CAP; }
+    }
+    function spawnFireflies() {
+      const n = Math.round(rand(8, 13));
+      for (let i = 0; i < n; i++) emitParticle('firefly', rand(40, W - 40), rand(40, H - 40), 0, 0, 999, '#c7b16f', rand(1.5, 2.8), 0);
     }
     function resetCampaign() {
       stageIndex = 0;
@@ -579,12 +594,14 @@
       state = "playing";
       drag = null;
       commandMarkers = [];
+      particles = []; pHead = 0; pLive = 0;
       stage.player.forEach(kind => units.push(createUnit(kind, rand(60, 210), rand(185, 415))));
       stage.enemy.forEach(kind => units.push(createUnit(kind, rand(585, 745), rand(170, 430))));
       last = performance.now();
       pickStageTrack();
       playStageMusic();
       playSound("stage");
+      spawnFireflies();
       updateHud();
     }
     function restartStage() {
@@ -774,6 +791,20 @@
         else if (canAttack && unit.attackTarget) unit.facing = Math.atan2(unit.attackTarget.y - unit.y, unit.attackTarget.x - unit.x);
         unit.x = Math.max(14, Math.min(W - 14, unit.x + unit.vx * dt));
         unit.y = Math.max(14, Math.min(H - 14, unit.y + unit.vy * dt));
+        const spd = Math.hypot(unit.vx, unit.vy);
+        if (spd > 30) {
+          unit.dustTimer -= dt;
+          if (unit.dustTimer <= 0) {
+            unit.dustTimer = 0.15;
+            for (let j = 0, n = Math.floor(rand(3, 6)); j < n; j++) {
+              const ang = Math.atan2(-unit.vy, -unit.vx) + rand(-0.7, 0.7);
+              const s = rand(10, 28);
+              emitParticle('dust', unit.x + rand(-5, 5), unit.y + rand(-3, 3), Math.cos(ang) * s, Math.sin(ang) * s, rand(0.25, 0.55), 'rgba(168,158,118,0.7)', rand(1.5, 3.5), 0);
+            }
+          }
+        } else {
+          unit.dustTimer = 0;
+        }
       });
     }
     function updateCombat(dt) {
@@ -808,6 +839,27 @@
       else if (enemies.length === 0 && stageIndex >= stages.length - 1) { state = "complete"; playSound("victory"); }
       else if (enemies.length === 0) { state = "stageClear"; playSound("victory"); }
     }
+    function updateParticles(dt) {
+      pLive = 0;
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        if (!p || p.life <= 0) continue;
+        if (p.kind !== 'firefly') p.life -= dt;
+        if (p.life <= 0) continue;
+        pLive++;
+        p.t += dt;
+        if (p.kind === 'firefly') {
+          p.vx = Math.cos(p.t * 0.7 + p.phase) * 18;
+          p.vy = Math.sin(p.t * 0.5 + p.phase * 1.3) * 14;
+          p.x = Math.max(20, Math.min(W - 20, p.x + p.vx * dt));
+          p.y = Math.max(20, Math.min(H - 20, p.y + p.vy * dt));
+        } else {
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.vy += p.gravity * dt;
+        }
+      }
+    }
     function update(dt) {
       commandMarkers = commandMarkers.filter(marker => (marker.life -= dt) > 0);
       if (!gameStarted || modalOpen || state !== "playing") return;
@@ -817,6 +869,7 @@
       updateCombat(dt);
       cullDead();
       checkEnd();
+      updateParticles(dt);
     }
     function hpColor(t) {
       const low = [178, 67, 52], high = [91, 157, 82];
@@ -1026,11 +1079,38 @@
         ctx.globalAlpha = 1;
       });
     }
+    function drawParticles() {
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        if (!p || p.life <= 0) continue;
+        if (p.kind === 'dust') {
+          const frac = clamp01(p.life / p.maxLife);
+          ctx.globalAlpha = frac * 0.75;
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size * Math.max(0.15, frac), 0, Math.PI * 2);
+          ctx.fill();
+        } else if (p.kind === 'firefly') {
+          ctx.globalAlpha = 0.18;
+          ctx.fillStyle = '#c7b16f';
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size * 4.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 0.82;
+          ctx.fillStyle = '#ede098';
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.globalAlpha = 1;
+    }
     function render() {
       const stage = stages[stageIndex];
       ctx.fillStyle = stage.bg;
       ctx.fillRect(0, 0, W, H);
       drawTerrain();
+      drawParticles();
       drawSelectionRings();
       drawUnits();
       drawHpBars();
