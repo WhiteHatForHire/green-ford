@@ -188,6 +188,7 @@
       font-size: 12px;
       color: var(--muted);
     }
+    .ability-btn { margin-top: 8px; width: 100%; font-size: 12px; }
     .end-panel {
       position: absolute;
       left: 50%;
@@ -430,6 +431,7 @@
       <section class="selected-panel" id="selectedPanel">
         <div class="selected-count" id="selectedCount">0 selected</div>
         <div class="selected-hint">Right-click terrain to move · Right-click raider to attack</div>
+        <button class="ui-button ability-btn" id="abilityBtn" type="button" style="display:none"></button>
       </section>
       <section class="end-panel" id="endPanel">
         <div class="end-title" id="endTitle">Stage Clear</div>
@@ -533,7 +535,8 @@
       credits: document.getElementById("credits"),
       creditsCard: document.getElementById("creditsCard"),
       pauseOverlay: document.getElementById("pauseOverlay"),
-      resumeGame: document.getElementById("resumeGame")
+      resumeGame: document.getElementById("resumeGame"),
+      abilityBtn: document.getElementById("abilityBtn")
     };
     let units = [];
     let selected = new Set();
@@ -571,6 +574,12 @@
     let paused = false;
     let tabKindIndex = 0;
     const controlGroups = [[], [], []];
+    const abilityDefs = {
+      rifle:  { key: 'Q', label: 'Aimed Shot', cd: 8 },
+      scout:  { key: 'W', label: 'Dash',       cd: 6 },
+      guard:  { key: 'E', label: 'Brace',      cd: 10 },
+      lancer: { key: 'R', label: 'Charge',     cd: 9 }
+    };
     const projKinds = {
       rifle: { kind: 'bullet', speed: 520 }, scout: { kind: 'arrow', speed: 380 },
       lancer: { kind: 'bolt', speed: 440 }, raider: { kind: 'spear', speed: 320 },
@@ -601,7 +610,7 @@
     }
     function createUnit(kind, x, y) {
       const d = unitDefs[kind];
-      return { id: nextId++, side: d.side, kind, x, y, vx: 0, vy: 0, hp: d.maxHp, maxHp: d.maxHp, facing: d.side === "player" ? 0 : Math.PI, moveTarget: null, attackTarget: null, attackCooldown: rand(0, 0.4), aiTimer: rand(0, 0.5), flash: 0, pulse: 0, dustTimer: 0, holdPosition: false, attackMove: false };
+      return { id: nextId++, side: d.side, kind, x, y, vx: 0, vy: 0, hp: d.maxHp, maxHp: d.maxHp, facing: d.side === "player" ? 0 : Math.PI, moveTarget: null, attackTarget: null, attackCooldown: rand(0, 0.4), aiTimer: rand(0, 0.5), flash: 0, pulse: 0, dustTimer: 0, holdPosition: false, attackMove: false, abilityCd: 0, aimedShot: false, bracing: false, charging: false, chargeTarget: null, abilityTimer: 0 };
     }
     function emitParticle(kind, x, y, vx, vy, life, color, size, gravity) {
       if (touchDevice && kind === 'dust') return;
@@ -877,6 +886,8 @@
         let dx = 0, dy = 0, canAttack = false;
         unit.flash = Math.max(0, unit.flash - dt);
         unit.pulse = Math.max(0, unit.pulse - dt);
+        if (unit.abilityCd > 0) unit.abilityCd = Math.max(0, unit.abilityCd - dt);
+        if (unit.bracing) { unit.abilityTimer -= dt; if (unit.abilityTimer <= 0) unit.bracing = false; }
         if (unit.attackTarget && unit.attackTarget.hp <= 0) unit.attackTarget = null;
         if (unit.attackTarget && unit.attackTarget.hp > 0) {
           const distance = dist(unit, unit.attackTarget);
@@ -892,8 +903,24 @@
           const ox = unit.x - other.x, oy = unit.y - other.y, distance = Math.hypot(ox, oy);
           if (distance > 0 && distance < 18) { const push = (1 - distance / 18) * 100; dx += ox / distance * push; dy += oy / distance * push; }
         });
+        if (unit.charging) {
+          unit.abilityTimer -= dt;
+          if (!unit.chargeTarget || unit.chargeTarget.hp <= 0 || unit.abilityTimer <= 0) {
+            unit.charging = false; unit.chargeTarget = null;
+          } else {
+            const cd = dist(unit, unit.chargeTarget);
+            if (cd <= d.range + 4) {
+              unit.chargeTarget.hp -= 25; unit.chargeTarget.flash = 0.22;
+              spawnBlood(unit.chargeTarget.x, unit.chargeTarget.y);
+              spawnDmgNum(unit.chargeTarget.x, unit.chargeTarget.y - unitDefs[unit.chargeTarget.kind].radius - 6, 25, false, unit.chargeTarget);
+              triggerShake(4, 0.18);
+              unit.charging = false; unit.chargeTarget = null;
+            } else { dx = (unit.chargeTarget.x - unit.x) / cd * d.speed * 3; dy = (unit.chargeTarget.y - unit.y) / cd * d.speed * 3; }
+          }
+        }
+        const maxSpd = unit.charging ? d.speed * 3 : d.speed;
         const mag = Math.hypot(dx, dy);
-        if (mag > d.speed) { dx = dx / mag * d.speed; dy = dy / mag * d.speed; }
+        if (mag > maxSpd) { dx = dx / mag * maxSpd; dy = dy / mag * maxSpd; }
         unit.vx = dx;
         unit.vy = dy;
         if (Math.hypot(unit.vx, unit.vy) > 1) unit.facing = Math.atan2(unit.vy, unit.vx);
@@ -922,12 +949,16 @@
         if (unit.hp <= 0) return;
         const d = def(unit);
         unit.attackCooldown -= dt;
-        if (unit.attackTarget && unit.attackTarget.hp > 0 && dist(unit, unit.attackTarget) <= d.range && unit.attackCooldown <= 0) {
+        const fireRange = (unit.kind === 'rifle' && unit.aimedShot) ? d.range * 1.3 : d.range;
+        if (unit.attackTarget && unit.attackTarget.hp > 0 && dist(unit, unit.attackTarget) <= fireRange && unit.attackCooldown <= 0) {
           if (projKinds[unit.kind]) {
-            spawnProjectile(unit, unit.attackTarget, d.damage);
+            const dmg = (unit.kind === 'rifle' && unit.aimedShot) ? d.damage * 2 : d.damage;
+            if (unit.kind === 'rifle' && unit.aimedShot) unit.aimedShot = false;
+            spawnProjectile(unit, unit.attackTarget, dmg);
           } else {
             const crit = Math.random() < 0.12;
-            const finalDmg = crit ? Math.round(d.damage * 1.6) : d.damage;
+            const rawDmg = crit ? Math.round(d.damage * 1.6) : d.damage;
+            const finalDmg = unit.attackTarget.bracing ? Math.ceil(rawDmg * 0.5) : rawDmg;
             unit.attackTarget.hp -= finalDmg;
             unit.attackTarget.flash = 0.22;
             const tdr = unitDefs[unit.attackTarget.kind].radius;
@@ -961,12 +992,13 @@
         p.x += p.vx * dt; p.y += p.vy * dt;
         if (p.x < -20 || p.x > W + 20 || p.y < -20 || p.y > H + 20) { p.life = 0; continue; }
         if (p.tgt && p.tgt.hp > 0 && Math.hypot(p.x - p.tgt.x, p.y - p.tgt.y) <= unitDefs[p.tgt.kind].radius + 2) {
-          p.tgt.hp -= p.damage;
+          const hitDmg = p.tgt.bracing ? Math.ceil(p.damage * 0.5) : p.damage;
+          p.tgt.hp -= hitDmg;
           p.tgt.flash = 0.22;
           const tr = unitDefs[p.tgt.kind].radius;
           spawnImpact(p.x, p.y, p.kind);
           spawnBlood(p.x, p.y);
-          spawnDmgNum(p.tgt.x, p.tgt.y - tr - 6, p.damage, p.crit, p.tgt);
+          spawnDmgNum(p.tgt.x, p.tgt.y - tr - 6, hitDmg, p.crit, p.tgt);
           playImpactSound(p.kind);
           if (p.crit) playSound('crit');
           p.life = 0;
@@ -1119,11 +1151,29 @@
       units.forEach(unit => {
         if (unit.side !== "player" || !selected.has(unit.id)) return;
         const d = def(unit), pulse = unit.pulse > 0 ? unit.pulse * 10 : 0;
+        const r = d.radius + 7 + pulse;
         ctx.beginPath();
-        ctx.arc(unit.x, unit.y, d.radius + 7 + pulse, 0, Math.PI * 2);
+        ctx.arc(unit.x, unit.y, r, 0, Math.PI * 2);
         ctx.strokeStyle = `rgba(210, 190, 116, ${0.85 - pulse * 0.04})`;
         ctx.lineWidth = 2;
         ctx.stroke();
+        const adef = abilityDefs[unit.kind];
+        if (adef && unit.abilityCd > 0) {
+          const fill = 1 - unit.abilityCd / adef.cd;
+          ctx.beginPath();
+          ctx.arc(unit.x, unit.y, r + 3.5, -Math.PI / 2, -Math.PI / 2 + fill * Math.PI * 2);
+          ctx.strokeStyle = 'rgba(199, 177, 111, 0.72)';
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+        }
+        if (unit.bracing) {
+          ctx.beginPath(); ctx.arc(unit.x, unit.y, d.radius + 5, 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(110, 175, 230, 0.7)'; ctx.lineWidth = 3; ctx.stroke();
+        }
+        if (unit.charging) {
+          ctx.beginPath(); ctx.arc(unit.x, unit.y, d.radius + 3, 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(220, 148, 40, 0.8)'; ctx.lineWidth = 3; ctx.stroke();
+        }
       });
     }
     function drawPlayer(unit) {
@@ -1164,6 +1214,14 @@
       ctx.lineTo(d.radius + 13, 0);
       ctx.stroke();
       ctx.restore();
+      if (unit.bracing) {
+        ctx.beginPath(); ctx.arc(unit.x, unit.y, d.radius + 5, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(110, 175, 230, 0.65)'; ctx.lineWidth = 3; ctx.stroke();
+      }
+      if (unit.charging) {
+        ctx.beginPath(); ctx.arc(unit.x, unit.y, d.radius + 3, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(220, 148, 40, 0.75)'; ctx.lineWidth = 3; ctx.stroke();
+      }
     }
     function drawEnemy(unit) {
       const d = def(unit), flash = unit.flash > 0;
@@ -1393,6 +1451,16 @@
       dom.audioButton.textContent = settings.muted ? "Muted" : audioOn ? "Audio On" : "Enable Audio";
       dom.selectedCount.textContent = `${selectedCount} selected`;
       dom.selectedPanel.classList.toggle("visible", selectedCount > 0);
+      const selUnits = selectedUnits();
+      const selKinds = [...new Set(selUnits.map(u => u.kind))];
+      const adef = selKinds.length === 1 ? abilityDefs[selKinds[0]] : null;
+      if (adef && selUnits.length) {
+        const rep = selUnits[0];
+        const cdLeft = Math.ceil(rep.abilityCd);
+        dom.abilityBtn.textContent = `[${adef.key}] ${adef.label}${cdLeft > 0 ? ' (' + cdLeft + 's)' : ''}`;
+        dom.abilityBtn.disabled = rep.abilityCd > 0;
+        dom.abilityBtn.style.display = '';
+      } else { dom.abilityBtn.style.display = 'none'; }
       dom.tutorial.classList.toggle("faded", tutorialUsed);
       dom.endPanel.classList.toggle("visible", state !== "playing" && gameStarted);
       if (state === "stageClear") { dom.endTitle.textContent = "Stage Clear"; dom.endSubtitle.textContent = "The next raid is forming."; dom.endButton.textContent = "Next Stage"; }
@@ -1434,6 +1502,27 @@
       introTimers = [];
       if (introState !== "title_card") setCreditsContent("title_card");
       else beginGame();
+    }
+    function activateAbility(unit) {
+      if (!unit || unit.abilityCd > 0 || unit.side !== 'player') return;
+      const adef = abilityDefs[unit.kind];
+      if (!adef) return;
+      if (unit.kind === 'rifle') {
+        unit.aimedShot = true; unit.pulse = 0.6;
+      } else if (unit.kind === 'scout') {
+        const dx = mouse.x - unit.x, dy = mouse.y - unit.y, mag = Math.hypot(dx, dy) || 1;
+        for (let i = 3; i >= 0; i--) emitParticle('dust', unit.x - dx/mag*i*16, unit.y - dy/mag*i*16, 0, 0, 0.4, 'rgba(195,185,155,0.7)', 4, 0);
+        unit.x = Math.max(14, Math.min(W - 14, unit.x + dx/mag * 220));
+        unit.y = Math.max(14, Math.min(H - 14, unit.y + dy/mag * 220));
+      } else if (unit.kind === 'guard') {
+        unit.bracing = true; unit.abilityTimer = 4;
+      } else if (unit.kind === 'lancer') {
+        let nearest = null, nDist = Infinity;
+        units.forEach(u => { if (u.hp > 0 && u.side === 'enemy') { const d2 = dist(unit, u); if (d2 < nDist) { nDist = d2; nearest = u; } } });
+        if (!nearest) return;
+        unit.chargeTarget = nearest; unit.charging = true; unit.abilityTimer = 2;
+      }
+      unit.abilityCd = adef.cd;
     }
     function togglePause() {
       if (!gameStarted || (state !== "playing" && !paused)) return;
@@ -1555,6 +1644,7 @@
     });
     dom.credits.addEventListener("click", skipCredits);
     dom.resumeGame.addEventListener("click", togglePause);
+    dom.abilityBtn.addEventListener("click", () => { selectedUnits().forEach(activateAbility); });
     window.addEventListener("keydown", event => {
       if (event.key === "Escape") {
         if (modalOpen) { closeSettings(); return; }
@@ -1576,6 +1666,8 @@
         units.forEach(u => { if (u.hp > 0 && u.side === "player" && ids.has(u.id)) selected.add(u.id); });
         updateHud(); return;
       }
+      const abilityKey = { q:'rifle', Q:'rifle', w:'scout', W:'scout', e:'guard', E:'guard', r:'lancer', R:'lancer' }[k];
+      if (abilityKey) { sel.filter(u => u.kind === abilityKey).forEach(activateAbility); return; }
       if (k === "a" || k === "A") { sel.forEach(u => { u.attackMove = true; u.moveTarget = { x: mouse.x, y: mouse.y }; u.attackTarget = null; }); return; }
       if (k === "s" || k === "S") { sel.forEach(u => { u.moveTarget = null; u.attackTarget = null; u.holdPosition = false; u.attackMove = false; }); return; }
       if (k === "h" || k === "H") { sel.forEach(u => { u.holdPosition = !u.holdPosition; if (u.holdPosition) { u.moveTarget = null; u.attackMove = false; } }); return; }
