@@ -501,10 +501,10 @@
       shaman: { side: "enemy", maxHp: 92, speed: 52, range: 88, interval: 2.1, damage: 18, radius: 12, color: "#7f3e55", accent: "#c6969f", shape: "star", bar: 24 }
     };
     const stages = [
-      { name: "Green Ford", bg: "#2b4a1f", terrain: "#172f12", player: ["rifle", "rifle", "rifle", "rifle", "scout", "guard"], enemy: ["raider", "raider", "raider", "raider", "skirmisher"], polys: [[[14,36],[154,18],[218,74],[190,134],[82,122],[28,92]],[[304,42],[438,28],[518,86],[492,148],[382,156],[286,112]],[[574,52],[760,22],[794,124],[704,182],[604,142]],[[62,454],[178,418],[250,488],[214,578],[84,566],[28,514]],[[456,420],[616,392],[752,468],[706,574],[544,590],[420,528]]] },
-      { name: "Broken Orchard", bg: "#38451d", terrain: "#223011", player: ["rifle", "rifle", "scout", "scout", "guard", "lancer"], enemy: ["raider", "raider", "skirmisher", "skirmisher", "brute", "raider"], polys: [[[22,88],[118,42],[202,72],[236,154],[142,180],[54,142]],[[290,14],[392,40],[424,118],[342,156],[264,92]],[[520,66],[650,30],[780,76],[724,160],[586,146]],[[106,350],[232,320],[316,390],[278,468],[144,476],[70,416]],[[488,366],[674,334],[776,442],[718,546],[548,554],[428,470]]] },
-      { name: "Ash Ridge", bg: "#3d3f2a", terrain: "#262b19", player: ["rifle", "rifle", "guard", "guard", "lancer", "lancer", "scout"], enemy: ["raider", "skirmisher", "skirmisher", "brute", "brute", "shaman", "raider"], polys: [[[10,20],[192,22],[226,100],[158,158],[36,122]],[[310,72],[440,36],[576,82],[530,184],[384,168]],[[650,10],[798,56],[770,204],[650,160],[592,80]],[[22,448],[160,372],[302,426],[254,580],[84,566]],[[392,372],[512,320],[698,378],[780,514],[626,590],[438,522]]] },
-      { name: "Last Encampment", bg: "#263f33", terrain: "#142a22", player: ["rifle", "rifle", "rifle", "scout", "guard", "guard", "lancer", "lancer"], enemy: ["raider", "raider", "skirmisher", "skirmisher", "brute", "brute", "shaman", "shaman", "raider"], polys: [[[28,58],[162,20],[268,82],[220,182],[82,164]],[[338,12],[470,40],[534,116],[452,190],[330,142]],[[574,44],[736,24],[798,124],[732,210],[592,164]],[[34,396],[176,332],[312,386],[288,510],[142,586],[26,510]],[[436,344],[602,306],[770,390],[746,548],[548,584],[404,494]]] }
+      { name: "Green Ford", bg: "#2b4a1f", terrain: "#172f12", player: ["rifle","rifle","rifle","rifle","scout","guard"], enemy: ["raider","raider","raider","raider","skirmisher"], polys: [{points:[[14,36],[154,18],[218,74],[190,134],[82,122],[28,92]],type:'forest'},{points:[[304,42],[438,28],[518,86],[492,148],[382,156],[286,112]],type:'forest'},{points:[[574,52],[760,22],[794,124],[704,182],[604,142]],type:'forest'},{points:[[62,454],[178,418],[250,488],[214,578],[84,566],[28,514]],type:'forest'},{points:[[456,420],[616,392],[752,468],[706,574],[544,590],[420,528]],type:'forest'},{points:[[580,260],[700,242],[748,322],[688,382],[598,362]],type:'ridge'},{points:[[270,440],[390,420],[430,490],[382,550],[262,548],[220,480]],type:'mire'}] },
+      { name: "Broken Orchard", bg: "#38451d", terrain: "#223011", player: ["rifle","rifle","scout","scout","guard","lancer"], enemy: ["raider","raider","skirmisher","skirmisher","brute","raider"], polys: [{points:[[22,88],[118,42],[202,72],[236,154],[142,180],[54,142]],type:'forest'},{points:[[290,14],[392,40],[424,118],[342,156],[264,92]],type:'forest'},{points:[[520,66],[650,30],[780,76],[724,160],[586,146]],type:'forest'},{points:[[106,350],[232,320],[316,390],[278,468],[144,476],[70,416]],type:'forest'},{points:[[488,366],[674,334],[776,442],[718,546],[548,554],[428,470]],type:'forest'},{points:[[160,222],[282,202],[322,282],[252,330],[148,300]],type:'ridge'},{points:[[578,432],[700,410],[756,488],[700,558],[558,566],[508,488]],type:'mire'}] },
+      { name: "Ash Ridge", bg: "#3d3f2a", terrain: "#262b19", player: ["rifle","rifle","guard","guard","lancer","lancer","scout"], enemy: ["raider","skirmisher","skirmisher","brute","brute","shaman","raider"], polys: [{points:[[10,20],[192,22],[226,100],[158,158],[36,122]],type:'forest'},{points:[[310,72],[440,36],[576,82],[530,184],[384,168]],type:'forest'},{points:[[650,10],[798,56],[770,204],[650,160],[592,80]],type:'forest'},{points:[[22,448],[160,372],[302,426],[254,580],[84,566]],type:'forest'},{points:[[392,372],[512,320],[698,378],[780,514],[626,590],[438,522]],type:'forest'},{points:[[342,232],[470,212],[512,300],[432,350],[322,322]],type:'ridge'},{points:[[120,442],[252,412],[300,480],[250,556],[108,570],[70,498]],type:'mire'}] },
+      { name: "Last Encampment", bg: "#263f33", terrain: "#142a22", player: ["rifle","rifle","rifle","scout","guard","guard","lancer","lancer"], enemy: ["raider","raider","skirmisher","skirmisher","brute","brute","shaman","shaman","raider"], polys: [{points:[[28,58],[162,20],[268,82],[220,182],[82,164]],type:'forest'},{points:[[338,12],[470,40],[534,116],[452,190],[330,142]],type:'forest'},{points:[[574,44],[736,24],[798,124],[732,210],[592,164]],type:'forest'},{points:[[34,396],[176,332],[312,386],[288,510],[142,586],[26,510]],type:'forest'},{points:[[436,344],[602,306],[770,390],[746,548],[548,584],[404,494]],type:'forest'},{points:[[242,232],[372,212],[412,300],[332,348],[220,308]],type:'ridge'},{points:[[520,422],[660,400],[730,478],[668,558],[512,570],[452,490]],type:'mire'}] }
     ];
     const dom = {
       title: document.getElementById("hudTitle"),
@@ -598,6 +598,18 @@
     function clamp01(value) { return Math.max(0, Math.min(1, value)); }
     function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
     function living() { return units.filter(unit => unit.hp > 0); }
+    function pointInPoly(x, y, pts) {
+      let inside = false;
+      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+        const xi = pts[i][0], yi = pts[i][1], xj = pts[j][0], yj = pts[j][1];
+        if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) inside = !inside;
+      }
+      return inside;
+    }
+    function terrainAt(x, y) {
+      for (const poly of stages[stageIndex].polys) { if (pointInPoly(x, y, poly.points)) return poly.type; }
+      return null;
+    }
     function resizeCanvas() {
       const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
       canvas.width = Math.round(W * dpr);
@@ -939,10 +951,11 @@
         unit.pulse = Math.max(0, unit.pulse - dt);
         if (unit.abilityCd > 0) unit.abilityCd = Math.max(0, unit.abilityCd - dt);
         if (unit.bracing) { unit.abilityTimer -= dt; if (unit.abilityTimer <= 0) unit.bracing = false; }
+        const uTerrain = terrainAt(unit.x, unit.y);
         if (unit.attackTarget && unit.attackTarget.hp <= 0) unit.attackTarget = null;
         if (unit.attackTarget && unit.attackTarget.hp > 0) {
           const distance = dist(unit, unit.attackTarget);
-          if (distance <= d.range) canAttack = true;
+          if (distance <= d.range * (uTerrain === 'ridge' ? 1.15 : 1)) canAttack = true;
           else if (distance > 0 && !unit.holdPosition) { dx = (unit.attackTarget.x - unit.x) / distance * d.speed; dy = (unit.attackTarget.y - unit.y) / distance * d.speed; }
         } else if (unit.moveTarget && !unit.holdPosition) {
           const tx = unit.moveTarget.x - unit.x, ty = unit.moveTarget.y - unit.y, distance = Math.hypot(tx, ty);
@@ -977,8 +990,9 @@
         const maxSpd = unit.charging ? d.speed * 3 : d.speed;
         const mag = Math.hypot(dx, dy);
         if (mag > maxSpd) { dx = dx / mag * maxSpd; dy = dy / mag * maxSpd; }
-        unit.vx = dx;
-        unit.vy = dy;
+        const spMult = uTerrain === 'mire' ? 0.65 : uTerrain === 'forest' ? 0.9 : 1;
+        unit.vx = dx * spMult;
+        unit.vy = dy * spMult;
         if (Math.hypot(unit.vx, unit.vy) > 1) unit.facing = Math.atan2(unit.vy, unit.vx);
         else if (canAttack && unit.attackTarget) unit.facing = Math.atan2(unit.attackTarget.y - unit.y, unit.attackTarget.x - unit.x);
         unit.x = Math.max(14, Math.min(W - 14, unit.x + unit.vx * dt));
@@ -1005,24 +1019,27 @@
         if (unit.hp <= 0) return;
         const d = def(unit);
         unit.attackCooldown -= dt;
-        const fireRange = (unit.kind === 'rifle' && unit.aimedShot) ? d.range * 1.3 : d.range;
+        const onRidge = terrainAt(unit.x, unit.y) === 'ridge';
+        const fireRange = ((unit.kind === 'rifle' && unit.aimedShot) ? d.range * 1.3 : d.range) * (onRidge ? 1.15 : 1);
         if (unit.attackTarget && unit.attackTarget.hp > 0 && dist(unit, unit.attackTarget) <= fireRange && unit.attackCooldown <= 0) {
-          if (projKinds[unit.kind]) {
-            const dmg = (unit.kind === 'rifle' && unit.aimedShot) ? d.damage * 2 : d.damage;
-            if (unit.kind === 'rifle' && unit.aimedShot) unit.aimedShot = false;
-            spawnProjectile(unit, unit.attackTarget, dmg);
-          } else {
-            const crit = Math.random() < 0.12;
-            let rawDmg = crit ? Math.round(d.damage * 1.6) : d.damage;
-            if (unit.attackTarget.wardActive) rawDmg = Math.max(0, rawDmg - unit.attackTarget.wardShield);
-            const finalDmg = unit.attackTarget.bracing ? Math.ceil(rawDmg * 0.5) : rawDmg;
-            unit.attackTarget.hp -= finalDmg;
-            unit.attackTarget.flash = 0.22;
-            const tdr = unitDefs[unit.attackTarget.kind].radius;
-            spawnBlood(unit.attackTarget.x, unit.attackTarget.y);
-            spawnDmgNum(unit.attackTarget.x, unit.attackTarget.y - tdr - 6, finalDmg, crit, unit.attackTarget);
-            if (crit) playSound('crit');
-            if (unit.kind === 'brute') triggerShake(4, 0.18);
+          const tgtForest = projKinds[unit.kind] && terrainAt(unit.attackTarget.x, unit.attackTarget.y) === 'forest' && Math.random() < 0.25;
+          if (!tgtForest) {
+            if (projKinds[unit.kind]) {
+              const dmg = Math.round(((unit.kind === 'rifle' && unit.aimedShot) ? d.damage * 2 : d.damage) * (onRidge ? 1.1 : 1));
+              if (unit.kind === 'rifle' && unit.aimedShot) unit.aimedShot = false;
+              spawnProjectile(unit, unit.attackTarget, dmg);
+            } else {
+              const crit = Math.random() < 0.12;
+              let rawDmg = Math.round((crit ? d.damage * 1.6 : d.damage) * (onRidge ? 1.1 : 1));
+              if (unit.attackTarget.wardActive) rawDmg = Math.max(0, rawDmg - unit.attackTarget.wardShield);
+              const finalDmg = unit.attackTarget.bracing ? Math.ceil(rawDmg * 0.5) : rawDmg;
+              unit.attackTarget.hp -= finalDmg; unit.attackTarget.flash = 0.22;
+              const tdr = unitDefs[unit.attackTarget.kind].radius;
+              spawnBlood(unit.attackTarget.x, unit.attackTarget.y);
+              spawnDmgNum(unit.attackTarget.x, unit.attackTarget.y - tdr - 6, finalDmg, crit, unit.attackTarget);
+              if (crit) playSound('crit');
+              if (unit.kind === 'brute') triggerShake(4, 0.18);
+            }
           }
           unit.flash = 0.14;
           unit.attackCooldown = d.interval;
@@ -1141,15 +1158,36 @@
     function drawTerrain() {
       const stage = stages[stageIndex];
       stage.polys.forEach((poly, i) => {
-        drawPoly(poly, stage.terrain, "rgba(218,218,172,0.13)");
-        ctx.strokeStyle = "rgba(220,220,170,0.08)";
+        const pts = poly.points, type = poly.type;
+        const fill = type === 'ridge' ? '#3a4a2c' : type === 'mire' ? '#1e2e32' : stage.terrain;
+        drawPoly(pts, fill, "rgba(218,218,172,0.13)");
+        ctx.strokeStyle = type === 'ridge' ? "rgba(210,195,140,0.14)" : type === 'mire' ? "rgba(120,170,190,0.1)" : "rgba(220,220,170,0.08)";
         ctx.lineWidth = 1;
         for (let j = 0; j < 3; j++) {
-          const p = poly[(j + i) % poly.length], q = poly[(j + i + 2) % poly.length];
+          const p = pts[(j + i) % pts.length], q = pts[(j + i + 2) % pts.length];
           ctx.beginPath();
           ctx.moveTo(p[0] * 0.72 + q[0] * 0.28, p[1] * 0.72 + q[1] * 0.28);
           ctx.lineTo(p[0] * 0.25 + q[0] * 0.75, p[1] * 0.25 + q[1] * 0.75);
           ctx.stroke();
+        }
+        const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
+        const cy = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+        if (type === 'forest') {
+          ctx.fillStyle = "rgba(16,48,18,0.72)";
+          for (let t = 0; t < 10; t++) {
+            const tx = cx + Math.cos(t * 2.1 + i * 1.3) * 30, ty = cy + Math.sin(t * 1.7 + i * 1.1) * 18;
+            ctx.beginPath(); ctx.arc(tx, ty, 4 + (t % 3), 0, Math.PI * 2); ctx.fill();
+          }
+        } else if (type === 'ridge') {
+          ctx.strokeStyle = "rgba(195,182,128,0.22)"; ctx.lineWidth = 1.5;
+          for (const r of [0.28, 0.52, 0.74]) {
+            ctx.beginPath();
+            pts.forEach((p, k) => { const ex = cx + (p[0]-cx)*r, ey = cy + (p[1]-cy)*r; k===0 ? ctx.moveTo(ex,ey) : ctx.lineTo(ex,ey); });
+            ctx.closePath(); ctx.stroke();
+          }
+        } else if (type === 'mire') {
+          ctx.strokeStyle = "rgba(90,155,175,0.24)"; ctx.lineWidth = 1;
+          for (let r = 10; r < 50; r += 12) { ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke(); }
         }
       });
       ctx.fillStyle = "rgba(214,214,158,0.18)";
