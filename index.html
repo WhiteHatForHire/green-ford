@@ -669,7 +669,7 @@
     }
     function createUnit(kind, x, y) {
       const d = unitDefs[kind];
-      return { id: nextId++, side: d.side, kind, x, y, vx: 0, vy: 0, hp: d.maxHp, maxHp: d.maxHp, facing: d.side === "player" ? 0 : Math.PI, moveTarget: null, attackTarget: null, attackCooldown: rand(0, 0.4), aiTimer: rand(0, 0.5), flash: 0, pulse: 0, dustTimer: 0, holdPosition: false, attackMove: false, abilityCd: (d.side === 'enemy' || kind === 'medic') ? rand(2, 5) : 0, aimedShot: false, bracing: false, charging: false, chargeTarget: null, abilityTimer: 0, kiting: false, wardApplied: false, wardActive: false, wardTimer: 0, wardShield: 0 };
+      return { id: nextId++, side: d.side, kind, x, y, vx: 0, vy: 0, hp: d.maxHp, maxHp: d.maxHp, facing: d.side === "player" ? 0 : Math.PI, moveTarget: null, attackTarget: null, attackCooldown: rand(0, 0.4), aiTimer: rand(0, 0.5), flash: 0, pulse: 0, dustTimer: 0, holdPosition: false, attackMove: false, abilityCd: (d.side === 'enemy' || kind === 'medic') ? rand(2, 5) : 0, aimedShot: false, bracing: false, charging: false, chargeTarget: null, abilityTimer: 0, kiting: false, wardApplied: false, wardActive: false, wardTimer: 0, wardShield: 0, kills: 0, rankApplied: 0 };
     }
     function emitParticle(kind, x, y, vx, vy, life, color, size, gravity) {
       if (touchDevice && kind === 'dust') return;
@@ -734,7 +734,7 @@
       const roster = campaign.survivors.length > 0
         ? campaign.survivors
         : stage.player.map(k => ({ kind: k, hp: unitDefs[k].maxHp, maxHp: unitDefs[k].maxHp }));
-      roster.forEach(s => { const u = createUnit(s.kind, rand(60, 210), rand(185, 415)); u.hp = s.hp; u.maxHp = s.maxHp; units.push(u); });
+      roster.forEach(s => { const u = createUnit(s.kind, rand(60, 210), rand(185, 415)); u.hp = s.hp; u.maxHp = s.maxHp; u.kills = s.kills || 0; u.rankApplied = s.rankApplied || 0; units.push(u); });
       stage.enemy.forEach(kind => units.push(createUnit(kind, rand(585, 745), rand(170, 430))));
       last = performance.now();
       pickStageTrack();
@@ -982,6 +982,21 @@
         }
       });
     }
+    function unitRank(unit) {
+      if (unit.kills >= 8) return 'elite';
+      if (unit.kills >= 3) return 'veteran';
+      return null;
+    }
+    function awardKill(unit) {
+      if (!unit || unit.hp <= 0) return;
+      unit.kills++;
+      if (unit.kills >= 8 && unit.rankApplied < 2) {
+        unit.maxHp = Math.round(unit.maxHp * 1.1);
+        unit.rankApplied = 2;
+      } else if (unit.kills >= 3 && unit.rankApplied < 1) {
+        unit.rankApplied = 1;
+      }
+    }
     function updatePlayerAutoAttack() {
       const enemies = units.filter(unit => unit.hp > 0 && unit.side === "enemy");
       units.forEach(unit => {
@@ -1033,6 +1048,7 @@
             const cd = dist(unit, unit.chargeTarget);
             if (cd <= d.range + 4) {
               unit.chargeTarget.hp -= 25; unit.chargeTarget.flash = 0.22;
+              if (unit.chargeTarget.hp <= 0) awardKill(unit);
               spawnBlood(unit.chargeTarget.x, unit.chargeTarget.y);
               spawnDmgNum(unit.chargeTarget.x, unit.chargeTarget.y - unitDefs[unit.chargeTarget.kind].radius - 6, 25, false, unit.chargeTarget);
               triggerShake(4, 0.18);
@@ -1040,7 +1056,8 @@
             } else { dx = (unit.chargeTarget.x - unit.x) / cd * d.speed * 3; dy = (unit.chargeTarget.y - unit.y) / cd * d.speed * 3; }
           }
         }
-        const maxSpd = unit.charging ? d.speed * 3 : d.speed;
+        const rankSpdMult = unitRank(unit) === 'veteran' ? 1.05 : 1;
+        const maxSpd = (unit.charging ? d.speed * 3 : d.speed) * rankSpdMult;
         const mag = Math.hypot(dx, dy);
         if (mag > maxSpd) { dx = dx / mag * maxSpd; dy = dy / mag * maxSpd; }
         const spMult = uTerrain === 'mire' ? 0.65 : uTerrain === 'forest' ? 0.9 : 1;
@@ -1077,16 +1094,19 @@
         if (unit.attackTarget && unit.attackTarget.hp > 0 && dist(unit, unit.attackTarget) <= fireRange && unit.attackCooldown <= 0) {
           const tgtForest = projKinds[unit.kind] && unit.kind !== 'ranger' && terrainAt(unit.attackTarget.x, unit.attackTarget.y) === 'forest' && Math.random() < 0.25;
           if (!tgtForest) {
+            const rank = unitRank(unit);
+            const rankDmgMult = rank === 'elite' ? 1.2 : rank === 'veteran' ? 1.1 : 1;
             if (projKinds[unit.kind]) {
-              const dmg = Math.round(((unit.kind === 'rifle' && unit.aimedShot) ? d.damage * 2 : d.damage) * (onRidge ? 1.1 : 1));
+              const dmg = Math.round(((unit.kind === 'rifle' && unit.aimedShot) ? d.damage * 2 : d.damage) * (onRidge ? 1.1 : 1) * rankDmgMult);
               if (unit.kind === 'rifle' && unit.aimedShot) unit.aimedShot = false;
               spawnProjectile(unit, unit.attackTarget, dmg);
             } else {
               const crit = Math.random() < 0.12;
-              let rawDmg = Math.round((crit ? d.damage * 1.6 : d.damage) * (onRidge ? 1.1 : 1));
+              let rawDmg = Math.round((crit ? d.damage * 1.6 : d.damage) * (onRidge ? 1.1 : 1) * rankDmgMult);
               if (unit.attackTarget.wardActive) rawDmg = Math.max(0, rawDmg - unit.attackTarget.wardShield);
               const finalDmg = unit.attackTarget.bracing ? Math.ceil(rawDmg * 0.5) : rawDmg;
               unit.attackTarget.hp -= finalDmg; unit.attackTarget.flash = 0.22;
+              if (unit.attackTarget.hp <= 0 && unit.side === 'player') awardKill(unit);
               const tdr = unitDefs[unit.attackTarget.kind].radius;
               spawnBlood(unit.attackTarget.x, unit.attackTarget.y);
               spawnDmgNum(unit.attackTarget.x, unit.attackTarget.y - tdr - 6, finalDmg, crit, unit.attackTarget);
@@ -1122,6 +1142,7 @@
           let hitDmg = p.tgt.wardActive ? Math.max(0, p.damage - p.tgt.wardShield) : p.damage;
           if (p.tgt.bracing) hitDmg = Math.ceil(hitDmg * 0.5);
           p.tgt.hp -= hitDmg;
+          if (p.tgt.hp <= 0 && p.src && p.src.side === 'player') awardKill(p.src);
           p.tgt.flash = 0.22;
           const tr = unitDefs[p.tgt.kind].radius;
           spawnImpact(p.x, p.y, p.kind);
@@ -1154,7 +1175,7 @@
       if (players.length === 0) { state = "defeat"; playSound("defeat"); triggerShake(6, 0.4); }
       else if (enemies.length === 0 && stageIndex >= stages.length - 1) { state = "complete"; playSound("victory"); triggerShake(6, 0.4); }
       else if (enemies.length === 0) {
-        campaign.survivors = players.map(u => ({ kind: u.kind, hp: u.hp, maxHp: u.maxHp }));
+        campaign.survivors = players.map(u => ({ kind: u.kind, hp: u.hp, maxHp: u.maxHp, kills: u.kills, rankApplied: u.rankApplied }));
         state = "stageClear"; playSound("victory"); triggerShake(6, 0.4);
       }
     }
@@ -1389,6 +1410,21 @@
       if (unit.charging) {
         ctx.beginPath(); ctx.arc(unit.x, unit.y, d.radius + 3, 0, Math.PI * 2);
         ctx.strokeStyle = 'rgba(220, 148, 40, 0.75)'; ctx.lineWidth = 3; ctx.stroke();
+      }
+      const rank = unitRank(unit);
+      if (rank) {
+        const col = rank === 'elite' ? '#c7b16f' : 'rgba(230,238,210,0.9)';
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 1.5;
+        const n = rank === 'elite' ? 2 : 1;
+        for (let i = 0; i < n; i++) {
+          const cy = unit.y - d.radius - 8 - i * 5;
+          ctx.beginPath();
+          ctx.moveTo(unit.x - 4, cy + 4);
+          ctx.lineTo(unit.x, cy);
+          ctx.lineTo(unit.x + 4, cy + 4);
+          ctx.stroke();
+        }
       }
     }
     function drawEnemy(unit) {
