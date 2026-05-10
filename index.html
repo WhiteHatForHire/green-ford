@@ -545,6 +545,13 @@
     let pHead = 0;
     let pLive = 0;
     const touchDevice = navigator.maxTouchPoints > 0 && window.matchMedia('(pointer: coarse)').matches;
+    const PROJ_CAP = 80;
+    let projectiles = [];
+    const projKinds = {
+      rifle: { kind: 'bullet', speed: 520 }, scout: { kind: 'arrow', speed: 380 },
+      lancer: { kind: 'bolt', speed: 440 }, raider: { kind: 'spear', speed: 320 },
+      skirmisher: { kind: 'arrow', speed: 380 }, shaman: { kind: 'orb', speed: 240 }
+    };
 
     function loadSettings() {
       try { return { ...defaults, ...JSON.parse(localStorage.getItem("greenFordSettings") || "{}") }; }
@@ -582,6 +589,13 @@
       const n = Math.round(rand(8, 13));
       for (let i = 0; i < n; i++) emitParticle('firefly', rand(40, W - 40), rand(40, H - 40), 0, 0, 999, '#c7b16f', rand(1.5, 2.8), 0);
     }
+    function spawnProjectile(src, tgt, damage) {
+      if (projectiles.length >= PROJ_CAP) return;
+      const pk = projKinds[src.kind];
+      if (!pk) return;
+      const dx = tgt.x - src.x, dy = tgt.y - src.y, d = Math.hypot(dx, dy) || 1;
+      projectiles.push({ x: src.x, y: src.y, vx: dx / d * pk.speed, vy: dy / d * pk.speed, damage, src, tgt, kind: pk.kind, life: 3.0 });
+    }
     function resetCampaign() {
       stageIndex = 0;
       startStage();
@@ -595,6 +609,7 @@
       drag = null;
       commandMarkers = [];
       particles = []; pHead = 0; pLive = 0;
+      projectiles = [];
       stage.player.forEach(kind => units.push(createUnit(kind, rand(60, 210), rand(185, 415))));
       stage.enemy.forEach(kind => units.push(createUnit(kind, rand(585, 745), rand(170, 430))));
       last = performance.now();
@@ -813,13 +828,42 @@
         const d = def(unit);
         unit.attackCooldown -= dt;
         if (unit.attackTarget && unit.attackTarget.hp > 0 && dist(unit, unit.attackTarget) <= d.range && unit.attackCooldown <= 0) {
-          unit.attackTarget.hp -= d.damage;
-          unit.attackTarget.flash = 0.22;
+          if (projKinds[unit.kind]) {
+            spawnProjectile(unit, unit.attackTarget, d.damage);
+          } else {
+            unit.attackTarget.hp -= d.damage;
+            unit.attackTarget.flash = 0.22;
+          }
           unit.flash = 0.14;
           unit.attackCooldown = d.interval;
           playSound(unit.side === "player" ? "attack" : "hit");
         }
       });
+    }
+    function updateProjectiles(dt) {
+      for (let i = projectiles.length - 1; i >= 0; i--) {
+        const p = projectiles[i];
+        if (p.life <= 0) { projectiles.splice(i, 1); continue; }
+        p.life -= dt;
+        if (p.kind === 'orb' && p.tgt && p.tgt.hp > 0) {
+          const ta = Math.atan2(p.tgt.y - p.y, p.tgt.x - p.x);
+          const ca = Math.atan2(p.vy, p.vx);
+          let diff = ta - ca;
+          if (diff > Math.PI) diff -= Math.PI * 2;
+          if (diff < -Math.PI) diff += Math.PI * 2;
+          const na = ca + Math.max(-1.5 * dt, Math.min(1.5 * dt, diff));
+          const spd = Math.hypot(p.vx, p.vy);
+          p.vx = Math.cos(na) * spd; p.vy = Math.sin(na) * spd;
+          if (Math.random() < 0.5) emitParticle('dust', p.x, p.y, rand(-8, 8), rand(-8, 8), rand(0.2, 0.4), 'rgba(198,150,159,0.55)', rand(1.5, 3), 0);
+        }
+        p.x += p.vx * dt; p.y += p.vy * dt;
+        if (p.x < -20 || p.x > W + 20 || p.y < -20 || p.y > H + 20) { p.life = 0; continue; }
+        if (p.tgt && p.tgt.hp > 0 && Math.hypot(p.x - p.tgt.x, p.y - p.tgt.y) <= unitDefs[p.tgt.kind].radius + 2) {
+          p.tgt.hp -= p.damage;
+          p.tgt.flash = 0.22;
+          p.life = 0;
+        }
+      }
     }
     function cullDead() {
       let dead = 0;
@@ -867,6 +911,7 @@
       updatePlayerAutoAttack();
       updateUnits(dt);
       updateCombat(dt);
+      updateProjectiles(dt);
       cullDead();
       checkEnd();
       updateParticles(dt);
@@ -1079,6 +1124,45 @@
         ctx.globalAlpha = 1;
       });
     }
+    function drawProjectiles() {
+      projectiles.forEach(p => {
+        if (p.life <= 0) return;
+        const ang = Math.atan2(p.vy, p.vx);
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(ang);
+        if (p.kind === 'bullet') {
+          ctx.globalAlpha = 0.28; ctx.fillStyle = '#e8e1c8'; ctx.fillRect(-14, -1, 14, 2);
+          ctx.globalAlpha = 1; ctx.fillStyle = '#ffffff'; ctx.fillRect(-5, -1, 10, 2);
+        } else if (p.kind === 'arrow') {
+          ctx.globalAlpha = 0.3; ctx.strokeStyle = '#c7b16f'; ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.moveTo(-14, 0); ctx.lineTo(-4, 0); ctx.stroke();
+          ctx.globalAlpha = 1; ctx.strokeStyle = '#c7b16f'; ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.moveTo(-4, 0); ctx.lineTo(8, 0); ctx.stroke();
+          ctx.fillStyle = '#e8e1c8';
+          ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(4, -2); ctx.lineTo(4, 2); ctx.closePath(); ctx.fill();
+        } else if (p.kind === 'bolt') {
+          ctx.globalAlpha = 0.35; ctx.fillStyle = '#d5d7c8'; ctx.fillRect(-16, -2, 16, 4);
+          ctx.globalAlpha = 1; ctx.fillStyle = '#e8e1c8'; ctx.fillRect(-8, -1.5, 14, 3);
+        } else if (p.kind === 'spear') {
+          ctx.globalAlpha = 0.3; ctx.strokeStyle = '#c88d66'; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.moveTo(-18, 0); ctx.lineTo(-6, 0); ctx.stroke();
+          ctx.globalAlpha = 1; ctx.strokeStyle = '#c88d66'; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.moveTo(-6, 0); ctx.lineTo(8, 0); ctx.stroke();
+          ctx.fillStyle = '#d5d7c8';
+          ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(3, -3); ctx.lineTo(3, 3); ctx.closePath(); ctx.fill();
+        } else if (p.kind === 'orb') {
+          ctx.globalAlpha = 0.25; ctx.fillStyle = '#e8b4c0';
+          ctx.beginPath(); ctx.arc(0, 0, 8, 0, Math.PI * 2); ctx.fill();
+          ctx.globalAlpha = 0.9; ctx.fillStyle = '#c6969f';
+          ctx.beginPath(); ctx.arc(0, 0, 4, 0, Math.PI * 2); ctx.fill();
+          ctx.globalAlpha = 1; ctx.fillStyle = '#f0d0d8';
+          ctx.beginPath(); ctx.arc(-1, -1, 1.5, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+        ctx.globalAlpha = 1;
+      });
+    }
     function drawParticles() {
       for (let i = 0; i < particles.length; i++) {
         const p = particles[i];
@@ -1111,6 +1195,7 @@
       ctx.fillRect(0, 0, W, H);
       drawTerrain();
       drawParticles();
+      drawProjectiles();
       drawSelectionRings();
       drawUnits();
       drawHpBars();
