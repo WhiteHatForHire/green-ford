@@ -550,6 +550,8 @@
     let damageNumbers = [];
     let shake = { amp: 0, t: 0 };
     let musicGain = null;
+    let longPressTimer = null;
+    const activePointers = new Map();
     const projKinds = {
       rifle: { kind: 'bullet', speed: 520 }, scout: { kind: 'arrow', speed: 380 },
       lancer: { kind: 'bolt', speed: 440 }, raider: { kind: 'spear', speed: 320 },
@@ -792,10 +794,11 @@
       if (name === "defeat") [220, 165, 110].forEach((f, i) => setTimeout(() => tone(f, 0.28, "sawtooth", 0.07), i * 120));
       if (name === "crit") { tone(1060, 0.05, "sine", 0.06); tone(1400, 0.04, "sine", 0.04); }
     }
-    function unitAt(x, y, side) {
+    function unitAt(x, y, side, hitMult) {
+      const m = hitMult || 1;
       for (let i = units.length - 1; i >= 0; i--) {
         const unit = units[i], d = def(unit);
-        if (unit.hp > 0 && (!side || unit.side === side) && Math.hypot(unit.x - x, unit.y - y) <= d.radius + 5) return unit;
+        if (unit.hp > 0 && (!side || unit.side === side) && Math.hypot(unit.x - x, unit.y - y) <= (d.radius + 5) * m) return unit;
       }
       return null;
     }
@@ -1413,51 +1416,96 @@
       if (introState !== "title_card") setCreditsContent("title_card");
       else beginGame();
     }
+    function issueCommand(x, y) {
+      const target = unitAt(x, y, "enemy");
+      const group = selectedUnits();
+      group.forEach(unit => {
+        if (target) { unit.attackTarget = target; unit.moveTarget = null; }
+        else { unit.moveTarget = { x, y }; unit.attackTarget = null; }
+      });
+      if (group.length) {
+        commandMarkers.push({ x, y, type: target ? "attack" : "move", life: 0.55, max: 0.55 });
+        playSound(target ? "attack" : "move");
+        markTutorialUsed();
+      }
+    }
     canvas.addEventListener("contextmenu", event => event.preventDefault());
-    canvas.addEventListener("mousedown", event => {
-      mouse = mousePos(event);
+    canvas.addEventListener("pointerdown", event => {
+      const pos = mousePos(event);
+      mouse = pos;
+      const isTouch = event.pointerType === "touch";
+      activePointers.set(event.pointerId, { x: pos.x, y: pos.y, sx: pos.x, sy: pos.y });
       if (!gameStarted || modalOpen || state !== "playing") return;
-      if (event.button === 0) drag = { x0: mouse.x, y0: mouse.y, x1: mouse.x, y1: mouse.y, active: true, shift: event.shiftKey };
-      if (event.button === 2) {
-        event.preventDefault();
-        const target = unitAt(mouse.x, mouse.y, "enemy");
-        const group = selectedUnits();
-        group.forEach(unit => {
-          if (target) { unit.attackTarget = target; unit.moveTarget = null; }
-          else { unit.moveTarget = { x: mouse.x, y: mouse.y }; unit.attackTarget = null; }
-        });
-        if (group.length) {
-          commandMarkers.push({ x: mouse.x, y: mouse.y, type: target ? "attack" : "move", life: 0.55, max: 0.55 });
-          playSound(target ? "attack" : "move");
-          markTutorialUsed();
-        }
+      if (!isTouch) {
+        if (event.button === 0) drag = { x0: pos.x, y0: pos.y, x1: pos.x, y1: pos.y, active: true, shift: event.shiftKey };
+        if (event.button === 2) { event.preventDefault(); issueCommand(pos.x, pos.y); }
+        return;
+      }
+      if (activePointers.size >= 2) {
+        clearTimeout(longPressTimer); longPressTimer = null; drag = null;
+        issueCommand(pos.x, pos.y);
+        return;
+      }
+      clearTimeout(longPressTimer);
+      const lp = { x: pos.x, y: pos.y };
+      longPressTimer = setTimeout(() => {
+        longPressTimer = null;
+        drag = { x0: lp.x, y0: lp.y, x1: lp.x, y1: lp.y, active: true, shift: false };
+      }, 150);
+    });
+    canvas.addEventListener("pointermove", event => {
+      const pos = mousePos(event);
+      mouse = pos;
+      const ptr = activePointers.get(event.pointerId);
+      if (ptr) { ptr.x = pos.x; ptr.y = pos.y; }
+      if (drag && drag.active) { drag.x1 = pos.x; drag.y1 = pos.y; }
+      if (longPressTimer && ptr && Math.hypot(pos.x - ptr.sx, pos.y - ptr.sy) > 8) {
+        clearTimeout(longPressTimer); longPressTimer = null;
       }
     });
-    canvas.addEventListener("mousemove", event => {
-      mouse = mousePos(event);
-      if (drag && drag.active) { drag.x1 = mouse.x; drag.y1 = mouse.y; }
-    });
-    canvas.addEventListener("mouseup", event => {
-      mouse = mousePos(event);
-      if (!gameStarted || modalOpen || state !== "playing" || event.button !== 0 || !drag) return;
-      drag.x1 = mouse.x;
-      drag.y1 = mouse.y;
-      const distance = Math.hypot(drag.x1 - drag.x0, drag.y1 - drag.y0);
-      if (distance < 5) {
-        const target = unitAt(mouse.x, mouse.y, "player");
+    canvas.addEventListener("pointerup", event => {
+      const pos = mousePos(event);
+      mouse = pos;
+      const ptr = activePointers.get(event.pointerId);
+      activePointers.delete(event.pointerId);
+      clearTimeout(longPressTimer); longPressTimer = null;
+      if (!gameStarted || modalOpen || state !== "playing") { drag = null; return; }
+      const isTouch = event.pointerType === "touch";
+      if (!isTouch && event.button !== 0) return;
+      const hitMult = isTouch ? 1.5 : 1;
+      if (drag && drag.active) {
+        drag.x1 = pos.x; drag.y1 = pos.y;
+        const dist = Math.hypot(drag.x1 - drag.x0, drag.y1 - drag.y0);
+        if (dist < 5) {
+          const target = unitAt(pos.x, pos.y, "player", hitMult);
+          if (target) {
+            if (event.shiftKey || drag.shift) selected.has(target.id) ? selected.delete(target.id) : selected.add(target.id);
+            else { selected.clear(); selected.add(target.id); }
+            target.pulse = 0.35; playSound("select"); markTutorialUsed();
+          } else if (!(event.shiftKey || drag.shift)) selected.clear();
+        } else {
+          const ids = units.filter(u => u.side === "player" && inRect(u, drag)).map(u => u.id);
+          setSelection(ids, event.shiftKey || drag.shift);
+        }
+        drag = null;
+      } else if (isTouch && ptr && Math.hypot(pos.x - ptr.sx, pos.y - ptr.sy) < 8) {
+        const target = unitAt(pos.x, pos.y, "player", hitMult);
         if (target) {
-          if (event.shiftKey || drag.shift) selected.has(target.id) ? selected.delete(target.id) : selected.add(target.id);
-          else { selected.clear(); selected.add(target.id); }
-          target.pulse = 0.35;
-          playSound("select");
-          markTutorialUsed();
-        } else if (!(event.shiftKey || drag.shift)) selected.clear();
-      } else {
-        const ids = units.filter(unit => unit.side === "player" && inRect(unit, drag)).map(unit => unit.id);
-        setSelection(ids, event.shiftKey || drag.shift);
+          selected.clear(); selected.add(target.id);
+          target.pulse = 0.35; playSound("select"); markTutorialUsed();
+        } else if (selectedUnits().length > 0) {
+          issueCommand(pos.x, pos.y);
+        } else {
+          selected.clear();
+        }
       }
       drag = null;
       updateHud();
+    });
+    canvas.addEventListener("pointercancel", event => {
+      activePointers.delete(event.pointerId);
+      clearTimeout(longPressTimer); longPressTimer = null;
+      drag = null;
     });
     dom.audioButton.addEventListener("click", () => {
       if (!audioOn) startAudio();
