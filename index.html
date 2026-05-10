@@ -610,7 +610,7 @@
     }
     function createUnit(kind, x, y) {
       const d = unitDefs[kind];
-      return { id: nextId++, side: d.side, kind, x, y, vx: 0, vy: 0, hp: d.maxHp, maxHp: d.maxHp, facing: d.side === "player" ? 0 : Math.PI, moveTarget: null, attackTarget: null, attackCooldown: rand(0, 0.4), aiTimer: rand(0, 0.5), flash: 0, pulse: 0, dustTimer: 0, holdPosition: false, attackMove: false, abilityCd: 0, aimedShot: false, bracing: false, charging: false, chargeTarget: null, abilityTimer: 0 };
+      return { id: nextId++, side: d.side, kind, x, y, vx: 0, vy: 0, hp: d.maxHp, maxHp: d.maxHp, facing: d.side === "player" ? 0 : Math.PI, moveTarget: null, attackTarget: null, attackCooldown: rand(0, 0.4), aiTimer: rand(0, 0.5), flash: 0, pulse: 0, dustTimer: 0, holdPosition: false, attackMove: false, abilityCd: d.side === 'enemy' ? rand(2, 5) : 0, aimedShot: false, bracing: false, charging: false, chargeTarget: null, abilityTimer: 0, kiting: false, wardApplied: false, wardActive: false, wardTimer: 0, wardShield: 0 };
     }
     function emitParticle(kind, x, y, vx, vy, life, color, size, gravity) {
       if (touchDevice && kind === 'dust') return;
@@ -858,11 +858,62 @@
         if (unit.hp <= 0 || unit.side !== "enemy") return;
         unit.aiTimer -= dt;
         if (unit.aiTimer <= 0) {
-          let nearest = null, nearestDist = Infinity;
-          players.forEach(player => { const d = dist(unit, player); if (d < nearestDist) { nearestDist = d; nearest = player; } });
-          unit.attackTarget = nearest;
-          if (nearest) unit.moveTarget = null;
-          unit.aiTimer = 0.5;
+          let best = null, bestScore = -Infinity;
+          players.forEach(p => {
+            let score = 100 / (1 + dist(unit, p) / 50) + 60 * (1 - p.hp / p.maxHp);
+            if (p.kind === 'rifle') score += 30;
+            if (p.kind === 'scout') score += 20;
+            if (p.bracing) score -= 50;
+            if (score > bestScore || (score === bestScore && best && p.hp < best.hp)) { bestScore = score; best = p; }
+          });
+          unit.attackTarget = best;
+          if (best) unit.moveTarget = null;
+          unit.aiTimer = 0.6;
+        }
+      });
+    }
+    function updateEnemyAbilities(dt) {
+      const players = units.filter(u => u.hp > 0 && u.side === 'player');
+      const enemies = units.filter(u => u.hp > 0 && u.side === 'enemy');
+      enemies.forEach(unit => {
+        if (unit.wardActive) { unit.wardTimer -= dt; if (unit.wardTimer <= 0) { unit.wardActive = false; unit.wardShield = 0; } }
+        if (unit.kind === 'brute' && unit.abilityCd <= 0) {
+          if (players.filter(p => dist(unit, p) <= 60).length >= 2) {
+            players.forEach(p => {
+              if (dist(unit, p) > 50) return;
+              const angle = Math.atan2(p.y - unit.y, p.x - unit.x);
+              p.hp -= 12; p.flash = 0.22;
+              p.x = Math.max(14, Math.min(W - 14, p.x + Math.cos(angle) * 30));
+              p.y = Math.max(14, Math.min(H - 14, p.y + Math.sin(angle) * 30));
+              spawnBlood(p.x, p.y);
+              spawnDmgNum(p.x, p.y - unitDefs[p.kind].radius - 6, 12, false, p);
+            });
+            triggerShake(5, 0.22);
+            for (let i = 0; i < 6; i++) emitParticle('dust', unit.x + rand(-10, 10), unit.y + rand(-10, 10), rand(-50, 50), rand(-50, 50), 0.5, 'rgba(175,95,55,0.7)', rand(2, 5), 80);
+            unit.abilityCd = 12;
+          }
+        }
+        if (unit.kind === 'skirmisher') {
+          if (unit.kiting) { unit.abilityTimer -= dt; if (unit.abilityTimer <= 0) unit.kiting = false; }
+          else if (unit.abilityCd <= 0 && unit.hp > unit.maxHp * 0.3 && players.some(p => dist(unit, p) <= 35)) {
+            unit.kiting = true; unit.abilityTimer = 1.5; unit.abilityCd = 6;
+          }
+        }
+        if (unit.kind === 'shaman') {
+          if (!unit.wardApplied) {
+            unit.wardApplied = true;
+            let nearest = null, nDist = Infinity;
+            enemies.forEach(e => { if (e !== unit) { const d2 = dist(unit, e); if (d2 < nDist) { nDist = d2; nearest = e; } } });
+            if (nearest) { nearest.wardActive = true; nearest.wardTimer = 8; nearest.wardShield = 5; }
+          }
+          if (unit.abilityCd <= 0) {
+            const wounded = enemies.find(e => e !== unit && dist(unit, e) <= 120 && e.hp < e.maxHp * 0.5);
+            if (wounded) {
+              wounded.hp = Math.min(wounded.maxHp, wounded.hp + 25); wounded.pulse = 0.4;
+              for (let i = 0; i < 5; i++) emitParticle('dust', wounded.x + rand(-12, 12), wounded.y + rand(-12, 12), rand(-25, 25), rand(-50, -15), 0.6, 'rgba(80,210,110,0.65)', rand(2, 4), -30);
+              unit.abilityCd = 7;
+            }
+          }
         }
       });
     }
@@ -897,6 +948,11 @@
           const tx = unit.moveTarget.x - unit.x, ty = unit.moveTarget.y - unit.y, distance = Math.hypot(tx, ty);
           if (distance <= 4) { unit.moveTarget = null; unit.attackMove = false; }
           else { dx = tx / distance * d.speed; dy = ty / distance * d.speed; }
+        }
+        if (unit.kiting) {
+          let nearP = null, nearPDist = Infinity;
+          units.forEach(p => { if (p.hp > 0 && p.side === 'player') { const dp = dist(unit, p); if (dp < nearPDist) { nearPDist = dp; nearP = p; } } });
+          if (nearP) { const ang = Math.atan2(unit.y - nearP.y, unit.x - nearP.x); dx = Math.cos(ang) * d.speed * 1.4; dy = Math.sin(ang) * d.speed * 1.4; }
         }
         all.forEach(other => {
           if (other === unit) return;
@@ -957,7 +1013,8 @@
             spawnProjectile(unit, unit.attackTarget, dmg);
           } else {
             const crit = Math.random() < 0.12;
-            const rawDmg = crit ? Math.round(d.damage * 1.6) : d.damage;
+            let rawDmg = crit ? Math.round(d.damage * 1.6) : d.damage;
+            if (unit.attackTarget.wardActive) rawDmg = Math.max(0, rawDmg - unit.attackTarget.wardShield);
             const finalDmg = unit.attackTarget.bracing ? Math.ceil(rawDmg * 0.5) : rawDmg;
             unit.attackTarget.hp -= finalDmg;
             unit.attackTarget.flash = 0.22;
@@ -992,7 +1049,8 @@
         p.x += p.vx * dt; p.y += p.vy * dt;
         if (p.x < -20 || p.x > W + 20 || p.y < -20 || p.y > H + 20) { p.life = 0; continue; }
         if (p.tgt && p.tgt.hp > 0 && Math.hypot(p.x - p.tgt.x, p.y - p.tgt.y) <= unitDefs[p.tgt.kind].radius + 2) {
-          const hitDmg = p.tgt.bracing ? Math.ceil(p.damage * 0.5) : p.damage;
+          let hitDmg = p.tgt.wardActive ? Math.max(0, p.damage - p.tgt.wardShield) : p.damage;
+          if (p.tgt.bracing) hitDmg = Math.ceil(hitDmg * 0.5);
           p.tgt.hp -= hitDmg;
           p.tgt.flash = 0.22;
           const tr = unitDefs[p.tgt.kind].radius;
@@ -1059,6 +1117,7 @@
       updateDamageNumbers(dt);
       if (!gameStarted || modalOpen || paused || state !== "playing") return;
       updateEnemyAI(dt);
+      updateEnemyAbilities(dt);
       updatePlayerAutoAttack();
       updateUnits(dt);
       updateCombat(dt);
@@ -1251,6 +1310,10 @@
         ctx.stroke();
       }
       ctx.restore();
+      if (unit.wardActive) {
+        ctx.beginPath(); ctx.arc(unit.x, unit.y, d.radius + 5, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(80, 210, 200, 0.65)'; ctx.lineWidth = 2.5; ctx.stroke();
+      }
     }
     function drawUnits() {
       units.forEach(unit => unit.side === "player" ? drawPlayer(unit) : drawEnemy(unit));
