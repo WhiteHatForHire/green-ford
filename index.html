@@ -548,6 +548,8 @@
     const PROJ_CAP = 80;
     let projectiles = [];
     let damageNumbers = [];
+    let shake = { amp: 0, t: 0 };
+    let musicGain = null;
     const projKinds = {
       rifle: { kind: 'bullet', speed: 520 }, scout: { kind: 'arrow', speed: 380 },
       lancer: { kind: 'bolt', speed: 440 }, raider: { kind: 'spear', speed: 320 },
@@ -657,9 +659,43 @@
       if (musicTracks.length > 1) while (next === currentTrackIndex) next = Math.floor(Math.random() * musicTracks.length);
       currentTrackIndex = next;
     }
+    function triggerShake(amp, dur) { if (amp >= shake.amp || shake.t <= 0) { shake.amp = amp; shake.t = dur; } }
+    function makeReverbImpulse() {
+      const sr = audioCtx.sampleRate, len = Math.floor(sr * 0.7);
+      const buf = audioCtx.createBuffer(2, len, sr);
+      for (let c = 0; c < 2; c++) {
+        const d = buf.getChannelData(c);
+        for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.5);
+      }
+      return buf;
+    }
+    function playFireSound(kind) {
+      if (!audioOn || settings.muted) return;
+      if (kind === 'rifle')      sweep(620, 240, 0.08, "sawtooth", 0.055);
+      else if (kind === 'scout') { tone(480, 0.05, "triangle", 0.05); tone(560, 0.04, "triangle", 0.03); }
+      else if (kind === 'lancer') sweep(380, 160, 0.12, "sawtooth", 0.06);
+      else if (kind === 'guard')  tone(220, 0.10, "square", 0.06);
+      else if (kind === 'brute')  sweep(200, 80, 0.18, "square", 0.07);
+      else if (kind === 'raider') sweep(500, 200, 0.10, "sawtooth", 0.05);
+      else if (kind === 'skirmisher') tone(520, 0.05, "triangle", 0.04);
+      else if (kind === 'shaman') { tone(660, 0.12, "sine", 0.05); tone(880, 0.10, "sine", 0.03); }
+    }
+    function playImpactSound(projKind) {
+      if (!audioOn || settings.muted) return;
+      if (projKind === 'bullet')            noise(0.06, 0.04);
+      else if (projKind === 'arrow' || projKind === 'bolt') tone(200, 0.08, "square", 0.04);
+      else if (projKind === 'spear')        sweep(280, 120, 0.10, "square", 0.05);
+      else if (projKind === 'orb')          { tone(440, 0.14, "sine", 0.04); tone(660, 0.10, "sine", 0.02); }
+    }
+    function playDeathSound(kind) {
+      if (!audioOn || settings.muted) return;
+      if (kind === 'brute')                 { sweep(110, 48, 0.42, "square", 0.09); tone(78, 0.5, "sine", 0.06); }
+      else if (kind === 'scout' || kind === 'skirmisher') sweep(280, 100, 0.18, "square", 0.07);
+      else                                  sweep(180, 70, 0.24, "square", 0.08);
+    }
     function applyAudioSettings() {
       if (masterGain) masterGain.gain.value = settings.muted ? 0 : settings.sfxVolume * 0.35;
-      if (bgMusic) bgMusic.volume = settings.muted ? 0 : settings.musicVolume * 0.75;
+      if (musicGain) musicGain.gain.value = settings.muted ? 0 : settings.musicVolume * 0.75;
       dom.musicVolume.value = settings.musicVolume;
       dom.sfxVolume.value = settings.sfxVolume;
       dom.musicValue.textContent = `${Math.round(settings.musicVolume * 100)}%`;
@@ -674,24 +710,30 @@
         audioCtx = new (window.AudioContext || window.webkitAudioContext)();
         masterGain = audioCtx.createGain();
         masterGain.connect(audioCtx.destination);
-        audioOn = true;
         if (currentTrackIndex < 0) pickStageTrack();
         bgMusic = new Audio(musicTracks[currentTrackIndex].src);
         bgMusic.loop = true;
+        const musicSrc = audioCtx.createMediaElementSource(bgMusic);
+        const conv = audioCtx.createConvolver();
+        conv.buffer = makeReverbImpulse();
+        const wetG = audioCtx.createGain();
+        wetG.gain.value = 0.3;
+        musicGain = audioCtx.createGain();
+        musicSrc.connect(musicGain);
+        musicGain.connect(audioCtx.destination);
+        musicGain.connect(conv);
+        conv.connect(wetG);
+        wetG.connect(audioCtx.destination);
+        audioOn = true;
       }
       if (audioCtx.state === "suspended" && audioCtx.resume) audioCtx.resume();
       applyAudioSettings();
       if (bgMusic && bgMusic.paused) bgMusic.play().catch(() => {});
     }
     function playStageMusic() {
-      if (!audioOn || currentTrackIndex < 0) return;
+      if (!audioOn || !bgMusic || currentTrackIndex < 0) return;
       const src = musicTracks[currentTrackIndex].src;
-      if (!bgMusic || !bgMusic.src.endsWith(src)) {
-        if (bgMusic) bgMusic.pause();
-        bgMusic = new Audio(src);
-        bgMusic.loop = true;
-      }
-      applyAudioSettings();
+      if (!bgMusic.src.endsWith(src)) { bgMusic.pause(); bgMusic.src = src; }
       bgMusic.currentTime = 0;
       bgMusic.play().catch(() => {});
     }
@@ -841,6 +883,7 @@
           unit.dustTimer -= dt;
           if (unit.dustTimer <= 0) {
             unit.dustTimer = 0.15;
+            if (unit.side === 'player') tone(rand(180, 220), 0.03, "sine", 0.012);
             for (let j = 0, n = Math.floor(rand(3, 6)); j < n; j++) {
               const ang = Math.atan2(-unit.vy, -unit.vx) + rand(-0.7, 0.7);
               const s = rand(10, 28);
@@ -869,10 +912,11 @@
             spawnBlood(unit.attackTarget.x, unit.attackTarget.y);
             spawnDmgNum(unit.attackTarget.x, unit.attackTarget.y - tdr - 6, finalDmg, crit, unit.attackTarget);
             if (crit) playSound('crit');
+            if (unit.kind === 'brute') triggerShake(4, 0.18);
           }
           unit.flash = 0.14;
           unit.attackCooldown = d.interval;
-          playSound(unit.side === "player" ? "attack" : "hit");
+          playFireSound(unit.kind);
         }
       });
     }
@@ -901,6 +945,7 @@
           spawnImpact(p.x, p.y, p.kind);
           spawnBlood(p.x, p.y);
           spawnDmgNum(p.tgt.x, p.tgt.y - tr - 6, p.damage, p.crit, p.tgt);
+          playImpactSound(p.kind);
           if (p.crit) playSound('crit');
           p.life = 0;
         }
@@ -909,10 +954,14 @@
     function cullDead() {
       let dead = 0;
       units.forEach(unit => {
-        if (unit.hp <= 0) { dead++; spawnDeath(unit); }
+        if (unit.hp <= 0) {
+          dead++;
+          spawnDeath(unit);
+          playDeathSound(unit.kind);
+          if (unit.side === 'player') triggerShake(3, 0.15);
+        }
         if (unit.attackTarget && unit.attackTarget.hp <= 0) unit.attackTarget = null;
       });
-      if (dead) playSound("death");
       units = units.filter(unit => unit.hp > 0);
       pruneSelection();
     }
@@ -920,9 +969,9 @@
       if (state !== "playing") return;
       const enemies = units.filter(unit => unit.side === "enemy");
       const players = units.filter(unit => unit.side === "player");
-      if (players.length === 0) { state = "defeat"; playSound("defeat"); }
-      else if (enemies.length === 0 && stageIndex >= stages.length - 1) { state = "complete"; playSound("victory"); }
-      else if (enemies.length === 0) { state = "stageClear"; playSound("victory"); }
+      if (players.length === 0) { state = "defeat"; playSound("defeat"); triggerShake(6, 0.4); }
+      else if (enemies.length === 0 && stageIndex >= stages.length - 1) { state = "complete"; playSound("victory"); triggerShake(6, 0.4); }
+      else if (enemies.length === 0) { state = "stageClear"; playSound("victory"); triggerShake(6, 0.4); }
     }
     function updateParticles(dt) {
       pLive = 0;
@@ -951,6 +1000,7 @@
     }
     function update(dt) {
       commandMarkers = commandMarkers.filter(marker => (marker.life -= dt) > 0);
+      shake.t = Math.max(0, shake.t - dt);
       if (!gameStarted || modalOpen || state !== "playing") return;
       updateEnemyAI(dt);
       updatePlayerAutoAttack();
@@ -1288,6 +1338,7 @@
       const stage = stages[stageIndex];
       ctx.fillStyle = stage.bg;
       ctx.fillRect(0, 0, W, H);
+      if (shake.t > 0) { ctx.save(); ctx.translate(rand(-shake.amp, shake.amp), rand(-shake.amp, shake.amp)); }
       drawTerrain();
       drawParticles();
       drawProjectiles();
@@ -1297,6 +1348,7 @@
       drawCommandMarkers();
       drawDamageNumbers();
       drawDrag();
+      if (shake.t > 0) ctx.restore();
     }
     function loop(now) {
       const dt = Math.min((now - last) / 1000, 0.1);
