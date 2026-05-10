@@ -1,0 +1,1183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sword Storm</title>
+  <link rel="icon" href='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="%23071109"/><path d="M45 6 36 31l-5-5L56 17 45 6Z" fill="%23e8e1c8"/><path d="M10 54 29 35" stroke="%23c7b16f" stroke-width="7" stroke-linecap="round"/><path d="M24 33 31 40" stroke="%23a64d3b" stroke-width="8" stroke-linecap="round"/><path d="M27 37 35 29" stroke="%23e8e1c8" stroke-width="4" stroke-linecap="round"/></svg>'>
+  <style>
+    * { box-sizing: border-box; }
+    :root {
+      --ivory: #e8e1c8;
+      --muted: #b7b999;
+      --panel: rgba(7, 17, 9, 0.82);
+      --panel-strong: rgba(6, 14, 8, 0.94);
+      --line: rgba(230, 238, 210, 0.32);
+      --gold: #c7b16f;
+      --danger: #bd5d45;
+      --hud-font: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --title-font: "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif;
+    }
+    html, body {
+      margin: 0;
+      width: 100%;
+      min-height: 100%;
+      background: radial-gradient(circle at 50% 36%, #182814 0%, #091108 70%);
+      color: var(--ivory);
+      font-family: var(--hud-font);
+      overflow: hidden;
+    }
+    body {
+      display: grid;
+      place-items: center;
+      padding: clamp(8px, 2vw, 24px);
+    }
+    .game-shell {
+      position: relative;
+      width: min(100vw - 16px, 1000px);
+      aspect-ratio: 4 / 3;
+      max-height: calc(100vh - 16px);
+      max-width: calc((100vh - 16px) * 4 / 3);
+      background: #14240f;
+      border: 1px solid rgba(230, 238, 210, 0.18);
+      box-shadow: 0 28px 90px rgba(0, 0, 0, 0.48), inset 0 0 0 1px rgba(255, 255, 255, 0.03);
+      overflow: hidden;
+    }
+    canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      background: #2d4a1e;
+      cursor: default;
+    }
+    .hud {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 3;
+      font-family: var(--hud-font);
+    }
+    .mission-panel, .control-panel, .tutorial-pill, .selected-panel, .end-panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      box-shadow: 0 12px 34px rgba(0, 0, 0, 0.28);
+      backdrop-filter: blur(7px);
+    }
+    .mission-panel {
+      position: absolute;
+      top: 18px;
+      left: 18px;
+      min-width: 224px;
+      max-width: min(340px, 52vw);
+      padding: 13px 15px 14px;
+      border-radius: 10px;
+    }
+    .eyebrow {
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .mission-title {
+      font-family: var(--title-font);
+      font-size: clamp(22px, 3.2vw, 30px);
+      line-height: 1;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ivory);
+    }
+    .mission-track {
+      margin-top: 6px;
+      font-size: 13px;
+      color: #d0c7a7;
+    }
+    .meta-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 11px;
+    }
+    .chip {
+      height: 26px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 0 10px;
+      border: 1px solid rgba(230, 238, 210, 0.22);
+      border-radius: 999px;
+      background: rgba(22, 40, 20, 0.72);
+      color: var(--ivory);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .control-panel {
+      position: absolute;
+      top: 18px;
+      right: 18px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px;
+      border-radius: 10px;
+      pointer-events: auto;
+    }
+    .ui-button {
+      min-width: 112px;
+      height: 34px;
+      padding: 0 14px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid rgba(230, 238, 210, 0.45);
+      background: rgba(10, 24, 12, 0.72);
+      color: var(--ivory);
+      border-radius: 6px;
+      cursor: pointer;
+      line-height: 1;
+      font-family: var(--hud-font);
+      font-size: 12px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      transition: background 140ms ease, border-color 140ms ease, transform 140ms ease;
+    }
+    .ui-button:hover, .ui-button:focus-visible {
+      background: rgba(34, 56, 28, 0.88);
+      border-color: rgba(232, 225, 200, 0.78);
+      outline: none;
+    }
+    .ui-button:active { transform: translateY(1px); }
+    .tutorial-pill {
+      position: absolute;
+      left: 18px;
+      bottom: 18px;
+      max-width: min(560px, calc(100% - 36px));
+      padding: 9px 12px;
+      border-radius: 999px;
+      color: rgba(232, 225, 200, 0.9);
+      font-size: 12px;
+      line-height: 1.3;
+      opacity: 0.88;
+      transition: opacity 600ms ease;
+    }
+    .tutorial-pill.faded { opacity: 0.38; }
+    .selected-panel {
+      position: absolute;
+      right: 18px;
+      bottom: 18px;
+      width: min(320px, calc(100% - 36px));
+      padding: 11px 13px;
+      border-radius: 10px;
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity 160ms ease, transform 160ms ease;
+    }
+    .selected-panel.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    .selected-count {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--ivory);
+    }
+    .selected-hint {
+      margin-top: 4px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .end-panel {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: min(360px, calc(100% - 36px));
+      padding: 22px;
+      border-radius: 12px;
+      text-align: center;
+      transform: translate(-50%, -50%);
+      pointer-events: auto;
+      display: none;
+    }
+    .end-panel.visible { display: block; }
+    .end-title {
+      font-family: var(--title-font);
+      font-size: 32px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+    .end-subtitle {
+      margin: 8px 0 18px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    .modal-backdrop {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      background: rgba(3, 8, 5, 0.68);
+      z-index: 7;
+      pointer-events: auto;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: min(460px, 100%);
+      max-height: min(560px, calc(100vh - 40px));
+      overflow: auto;
+      background: var(--panel-strong);
+      border: 1px solid rgba(230, 238, 210, 0.42);
+      border-radius: 14px;
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.58);
+      padding: 22px;
+    }
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .modal-title {
+      font-family: var(--title-font);
+      font-size: 30px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    .icon-button {
+      width: 38px;
+      height: 38px;
+      min-width: 38px;
+      padding: 0;
+      font-size: 20px;
+    }
+    .modal-grid {
+      display: grid;
+      gap: 14px;
+    }
+    .setting-row {
+      display: grid;
+      gap: 7px;
+      padding: 12px;
+      border: 1px solid rgba(230, 238, 210, 0.16);
+      border-radius: 10px;
+      background: rgba(18, 31, 17, 0.62);
+    }
+    .setting-label {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 13px;
+      color: var(--ivory);
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--gold);
+    }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 42px;
+      font-size: 13px;
+    }
+    .toggle-row input { width: 20px; height: 20px; accent-color: var(--gold); }
+    .modal-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 4px;
+    }
+    .credits {
+      position: absolute;
+      inset: 0;
+      z-index: 9;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      background: radial-gradient(circle at 50% 42%, rgba(24, 39, 18, 0.98), rgba(1, 5, 3, 0.99) 68%);
+      pointer-events: auto;
+      transition: opacity 700ms ease;
+    }
+    .credits.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .credits-card {
+      transform: translateY(8px);
+      animation: rise 1400ms ease forwards;
+      padding: 22px;
+    }
+    @keyframes rise {
+      to { transform: translateY(0); }
+    }
+    .temple-mark {
+      width: 168px;
+      height: 52px;
+      margin: 0 auto 22px;
+      opacity: 0.75;
+      position: relative;
+    }
+    .temple-mark::before {
+      content: "";
+      position: absolute;
+      left: 15px;
+      right: 15px;
+      top: 6px;
+      height: 1px;
+      background: var(--gold);
+      box-shadow: 0 32px 0 rgba(199, 177, 111, 0.72);
+    }
+    .temple-mark::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 8px;
+      width: 116px;
+      height: 34px;
+      transform: translateX(-50%);
+      background: repeating-linear-gradient(90deg, transparent 0 16px, rgba(199, 177, 111, 0.7) 16px 18px);
+      border-left: 1px solid rgba(199, 177, 111, 0.7);
+      border-right: 1px solid rgba(199, 177, 111, 0.7);
+    }
+    .credit-kicker {
+      font-family: var(--title-font);
+      font-size: clamp(24px, 4vw, 42px);
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--ivory);
+    }
+    .credit-small {
+      font-family: var(--title-font);
+      font-size: clamp(18px, 2.6vw, 28px);
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--ivory);
+    }
+    .title-name {
+      font-family: var(--title-font);
+      font-size: clamp(34px, 6vw, 58px);
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--ivory);
+    }
+    .title-sub {
+      margin-top: 8px;
+      font-family: var(--title-font);
+      font-size: clamp(18px, 3vw, 28px);
+      color: #d2c59c;
+    }
+    .begin-prompt {
+      margin-top: 30px;
+      font-family: var(--hud-font);
+      font-size: 12px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    @media (max-width: 720px) {
+      body { padding: 0; }
+      .game-shell {
+        width: 100vw;
+        max-width: 100vw;
+        max-height: 100vh;
+        border: 0;
+      }
+      .mission-panel { top: 10px; left: 10px; padding: 10px 11px; min-width: 180px; max-width: 54vw; }
+      .control-panel { top: 10px; right: 10px; flex-direction: column; align-items: stretch; padding: 7px; }
+      .chip { height: 30px; justify-content: center; }
+      .ui-button { min-width: 112px; height: 34px; }
+      .tutorial-pill { left: 10px; bottom: 10px; max-width: calc(100% - 20px); border-radius: 10px; }
+      .selected-panel { right: 10px; bottom: 58px; }
+      .mission-title { font-size: 20px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="game-shell" id="gameShell">
+    <canvas id="game"></canvas>
+    <div class="hud" id="hud">
+      <section class="mission-panel">
+        <div class="eyebrow">Mission</div>
+        <div class="mission-title" id="hudTitle">Green Ford</div>
+        <div class="mission-track" id="hudTrack">The Old Tower Inn</div>
+        <div class="meta-row">
+          <span class="chip" id="hudStage">Stage 1 / 4</span>
+          <span class="chip" id="hudSoldiers">Soldiers 6</span>
+        </div>
+      </section>
+      <section class="control-panel">
+        <span class="chip" id="hudRaiders">Raiders 5</span>
+        <button class="ui-button" id="audioButton" type="button">Enable Audio</button>
+        <button class="ui-button" id="settingsButton" type="button">Settings</button>
+      </section>
+      <div class="tutorial-pill" id="tutorialPill">Drag to select · Right-click to move/attack · Clear all stages to win</div>
+      <section class="selected-panel" id="selectedPanel">
+        <div class="selected-count" id="selectedCount">0 selected</div>
+        <div class="selected-hint">Right-click terrain to move · Right-click raider to attack</div>
+      </section>
+      <section class="end-panel" id="endPanel">
+        <div class="end-title" id="endTitle">Stage Clear</div>
+        <div class="end-subtitle" id="endSubtitle">The next raid is forming.</div>
+        <button class="ui-button" id="endButton" type="button">Next Stage</button>
+      </section>
+    </div>
+    <div class="modal-backdrop" id="settingsBackdrop" aria-hidden="true">
+      <section class="modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+        <div class="modal-head">
+          <div class="modal-title" id="settingsTitle">Settings</div>
+          <button class="ui-button icon-button" id="closeSettings" type="button" aria-label="Close settings">×</button>
+        </div>
+        <div class="modal-grid">
+          <div class="setting-row">
+            <label class="setting-label" for="musicVolume"><span>Music Volume</span><span id="musicValue">45%</span></label>
+            <input id="musicVolume" type="range" min="0" max="1" step="0.01">
+          </div>
+          <div class="setting-row">
+            <label class="setting-label" for="sfxVolume"><span>SFX Volume</span><span id="sfxValue">80%</span></label>
+            <input id="sfxVolume" type="range" min="0" max="1" step="0.01">
+          </div>
+          <label class="setting-row toggle-row">
+            <span>Mute Audio</span>
+            <input id="muteToggle" type="checkbox">
+          </label>
+          <label class="setting-row toggle-row">
+            <span>Show Tutorial Hints</span>
+            <input id="tutorialToggle" type="checkbox">
+          </label>
+          <div class="modal-actions">
+            <button class="ui-button" id="resumeButton" type="button">Resume</button>
+            <button class="ui-button" id="restartStageButton" type="button">Restart Stage</button>
+            <button class="ui-button" id="fullscreenButton" type="button">Fullscreen</button>
+          </div>
+        </div>
+      </section>
+    </div>
+    <div class="credits" id="credits">
+      <div class="credits-card" id="creditsCard"></div>
+    </div>
+  </div>
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const shell = document.getElementById("gameShell");
+    const W = 800;
+    const H = 600;
+    const musicTracks = [
+      { title: "Medieval Fair", author: "Woli34", src: "music/medieval-fair.ogg" },
+      { title: "Abandoned Castle", author: "StarNinjas", src: "music/abandoned-castle.ogg" },
+      { title: "The Old Tower Inn", author: "RandomMind", src: "music/old-tower-inn.mp3" },
+      { title: "Once Upon a Time", author: "TAD", src: "music/once-upon-a-time.mp3" }
+    ];
+    const unitDefs = {
+      rifle: { side: "player", maxHp: 100, speed: 80, range: 62, interval: 1.15, damage: 12, radius: 12, color: "#4f88b9", accent: "#d9e7ef", shape: "circle", bar: 24 },
+      scout: { side: "player", maxHp: 72, speed: 112, range: 50, interval: 0.9, damage: 8, radius: 10, color: "#66a6b6", accent: "#e8f6f3", shape: "diamond", bar: 22 },
+      guard: { side: "player", maxHp: 145, speed: 58, range: 48, interval: 1.55, damage: 16, radius: 13, color: "#61789f", accent: "#edf0e5", shape: "shield", bar: 28 },
+      lancer: { side: "player", maxHp: 88, speed: 92, range: 74, interval: 1.45, damage: 18, radius: 11, color: "#5b9274", accent: "#eef6df", shape: "hex", bar: 24 },
+      raider: { side: "enemy", maxHp: 80, speed: 62, range: 55, interval: 1.5, damage: 10, radius: 12, color: "#9f4638", accent: "#d69b6e", shape: "triangle", bar: 24 },
+      brute: { side: "enemy", maxHp: 150, speed: 42, range: 42, interval: 1.9, damage: 20, radius: 15, color: "#7d332d", accent: "#c88d66", shape: "block", bar: 30 },
+      skirmisher: { side: "enemy", maxHp: 62, speed: 86, range: 72, interval: 1.15, damage: 8, radius: 10, color: "#b26036", accent: "#d7a56e", shape: "kite", bar: 22 },
+      shaman: { side: "enemy", maxHp: 92, speed: 52, range: 88, interval: 2.1, damage: 18, radius: 12, color: "#7f3e55", accent: "#c6969f", shape: "star", bar: 24 }
+    };
+    const stages = [
+      { name: "Green Ford", bg: "#2b4a1f", terrain: "#172f12", player: ["rifle", "rifle", "rifle", "rifle", "scout", "guard"], enemy: ["raider", "raider", "raider", "raider", "skirmisher"], polys: [[[14,36],[154,18],[218,74],[190,134],[82,122],[28,92]],[[304,42],[438,28],[518,86],[492,148],[382,156],[286,112]],[[574,52],[760,22],[794,124],[704,182],[604,142]],[[62,454],[178,418],[250,488],[214,578],[84,566],[28,514]],[[456,420],[616,392],[752,468],[706,574],[544,590],[420,528]]] },
+      { name: "Broken Orchard", bg: "#38451d", terrain: "#223011", player: ["rifle", "rifle", "scout", "scout", "guard", "lancer"], enemy: ["raider", "raider", "skirmisher", "skirmisher", "brute", "raider"], polys: [[[22,88],[118,42],[202,72],[236,154],[142,180],[54,142]],[[290,14],[392,40],[424,118],[342,156],[264,92]],[[520,66],[650,30],[780,76],[724,160],[586,146]],[[106,350],[232,320],[316,390],[278,468],[144,476],[70,416]],[[488,366],[674,334],[776,442],[718,546],[548,554],[428,470]]] },
+      { name: "Ash Ridge", bg: "#3d3f2a", terrain: "#262b19", player: ["rifle", "rifle", "guard", "guard", "lancer", "lancer", "scout"], enemy: ["raider", "skirmisher", "skirmisher", "brute", "brute", "shaman", "raider"], polys: [[[10,20],[192,22],[226,100],[158,158],[36,122]],[[310,72],[440,36],[576,82],[530,184],[384,168]],[[650,10],[798,56],[770,204],[650,160],[592,80]],[[22,448],[160,372],[302,426],[254,580],[84,566]],[[392,372],[512,320],[698,378],[780,514],[626,590],[438,522]]] },
+      { name: "Last Encampment", bg: "#263f33", terrain: "#142a22", player: ["rifle", "rifle", "rifle", "scout", "guard", "guard", "lancer", "lancer"], enemy: ["raider", "raider", "skirmisher", "skirmisher", "brute", "brute", "shaman", "shaman", "raider"], polys: [[[28,58],[162,20],[268,82],[220,182],[82,164]],[[338,12],[470,40],[534,116],[452,190],[330,142]],[[574,44],[736,24],[798,124],[732,210],[592,164]],[[34,396],[176,332],[312,386],[288,510],[142,586],[26,510]],[[436,344],[602,306],[770,390],[746,548],[548,584],[404,494]]] }
+    ];
+    const dom = {
+      title: document.getElementById("hudTitle"),
+      track: document.getElementById("hudTrack"),
+      stage: document.getElementById("hudStage"),
+      soldiers: document.getElementById("hudSoldiers"),
+      raiders: document.getElementById("hudRaiders"),
+      audioButton: document.getElementById("audioButton"),
+      settingsButton: document.getElementById("settingsButton"),
+      tutorial: document.getElementById("tutorialPill"),
+      selectedPanel: document.getElementById("selectedPanel"),
+      selectedCount: document.getElementById("selectedCount"),
+      backdrop: document.getElementById("settingsBackdrop"),
+      closeSettings: document.getElementById("closeSettings"),
+      resume: document.getElementById("resumeButton"),
+      restartStage: document.getElementById("restartStageButton"),
+      fullscreen: document.getElementById("fullscreenButton"),
+      musicVolume: document.getElementById("musicVolume"),
+      sfxVolume: document.getElementById("sfxVolume"),
+      musicValue: document.getElementById("musicValue"),
+      sfxValue: document.getElementById("sfxValue"),
+      muteToggle: document.getElementById("muteToggle"),
+      tutorialToggle: document.getElementById("tutorialToggle"),
+      endPanel: document.getElementById("endPanel"),
+      endTitle: document.getElementById("endTitle"),
+      endSubtitle: document.getElementById("endSubtitle"),
+      endButton: document.getElementById("endButton"),
+      credits: document.getElementById("credits"),
+      creditsCard: document.getElementById("creditsCard")
+    };
+    let units = [];
+    let selected = new Set();
+    let nextId = 1;
+    let state = "playing";
+    let stageIndex = 0;
+    let last = performance.now();
+    let drag = null;
+    let mouse = { x: 0, y: 0 };
+    let audioCtx = null;
+    let masterGain = null;
+    let bgMusic = null;
+    let audioOn = false;
+    let currentTrackIndex = -1;
+    let modalOpen = false;
+    let gameStarted = false;
+    let introState = "credits_studio";
+    let introTimers = [];
+    let commandMarkers = [];
+    let tutorialUsed = false;
+    const defaults = { musicVolume: 0.45, sfxVolume: 0.8, muted: false, showTutorial: true };
+    const settings = loadSettings();
+
+    function loadSettings() {
+      try { return { ...defaults, ...JSON.parse(localStorage.getItem("greenFordSettings") || "{}") }; }
+      catch { return { ...defaults }; }
+    }
+    function saveSettings() {
+      localStorage.setItem("greenFordSettings", JSON.stringify(settings));
+    }
+    function rand(min, max) { return min + Math.random() * (max - min); }
+    function def(unit) { return unitDefs[unit.kind]; }
+    function clamp01(value) { return Math.max(0, Math.min(1, value)); }
+    function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+    function living() { return units.filter(unit => unit.hp > 0); }
+    function resizeCanvas() {
+      const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+      canvas.width = Math.round(W * dpr);
+      canvas.height = Math.round(H * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    function mousePos(event) {
+      const rect = canvas.getBoundingClientRect();
+      return { x: (event.clientX - rect.left) * W / rect.width, y: (event.clientY - rect.top) * H / rect.height };
+    }
+    function createUnit(kind, x, y) {
+      const d = unitDefs[kind];
+      return { id: nextId++, side: d.side, kind, x, y, vx: 0, vy: 0, hp: d.maxHp, maxHp: d.maxHp, facing: d.side === "player" ? 0 : Math.PI, moveTarget: null, attackTarget: null, attackCooldown: rand(0, 0.4), aiTimer: rand(0, 0.5), flash: 0, pulse: 0 };
+    }
+    function resetCampaign() {
+      stageIndex = 0;
+      startStage();
+    }
+    function startStage() {
+      const stage = stages[stageIndex];
+      units = [];
+      selected = new Set();
+      nextId = 1;
+      state = "playing";
+      drag = null;
+      commandMarkers = [];
+      stage.player.forEach(kind => units.push(createUnit(kind, rand(60, 210), rand(185, 415))));
+      stage.enemy.forEach(kind => units.push(createUnit(kind, rand(585, 745), rand(170, 430))));
+      last = performance.now();
+      pickStageTrack();
+      playStageMusic();
+      playSound("stage");
+      updateHud();
+    }
+    function restartStage() {
+      startStage();
+      closeSettings();
+    }
+    function pickStageTrack() {
+      let next = Math.floor(Math.random() * musicTracks.length);
+      if (musicTracks.length > 1) while (next === currentTrackIndex) next = Math.floor(Math.random() * musicTracks.length);
+      currentTrackIndex = next;
+    }
+    function applyAudioSettings() {
+      if (masterGain) masterGain.gain.value = settings.muted ? 0 : settings.sfxVolume * 0.35;
+      if (bgMusic) bgMusic.volume = settings.muted ? 0 : settings.musicVolume * 0.75;
+      dom.musicVolume.value = settings.musicVolume;
+      dom.sfxVolume.value = settings.sfxVolume;
+      dom.musicValue.textContent = `${Math.round(settings.musicVolume * 100)}%`;
+      dom.sfxValue.textContent = `${Math.round(settings.sfxVolume * 100)}%`;
+      dom.muteToggle.checked = settings.muted;
+      dom.tutorialToggle.checked = settings.showTutorial;
+      dom.tutorial.style.display = settings.showTutorial ? "block" : "none";
+      updateHud();
+    }
+    function startAudio() {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        masterGain = audioCtx.createGain();
+        masterGain.connect(audioCtx.destination);
+        audioOn = true;
+        if (currentTrackIndex < 0) pickStageTrack();
+        bgMusic = new Audio(musicTracks[currentTrackIndex].src);
+        bgMusic.loop = true;
+      }
+      if (audioCtx.state === "suspended" && audioCtx.resume) audioCtx.resume();
+      applyAudioSettings();
+      if (bgMusic && bgMusic.paused) bgMusic.play().catch(() => {});
+    }
+    function playStageMusic() {
+      if (!audioOn || currentTrackIndex < 0) return;
+      const src = musicTracks[currentTrackIndex].src;
+      if (!bgMusic || !bgMusic.src.endsWith(src)) {
+        if (bgMusic) bgMusic.pause();
+        bgMusic = new Audio(src);
+        bgMusic.loop = true;
+      }
+      applyAudioSettings();
+      bgMusic.currentTime = 0;
+      bgMusic.play().catch(() => {});
+    }
+    function tone(freq, duration, type, gain) {
+      if (!audioOn || settings.muted) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(gain, now + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      osc.connect(g);
+      g.connect(masterGain);
+      osc.start(now);
+      osc.stop(now + duration + 0.02);
+    }
+    function sweep(from, to, duration, type, gain) {
+      if (!audioOn || settings.muted) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(from, now);
+      osc.frequency.exponentialRampToValueAtTime(to, now + duration);
+      g.gain.setValueAtTime(gain, now);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      osc.connect(g);
+      g.connect(masterGain);
+      osc.start(now);
+      osc.stop(now + duration + 0.02);
+    }
+    function noise(duration, gain) {
+      if (!audioOn || settings.muted) return;
+      const buffer = audioCtx.createBuffer(1, Math.max(1, audioCtx.sampleRate * duration), audioCtx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+      const source = audioCtx.createBufferSource();
+      const g = audioCtx.createGain();
+      source.buffer = buffer;
+      g.gain.setValueAtTime(gain, audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+      source.connect(g);
+      g.connect(masterGain);
+      source.start();
+    }
+    function playSound(name) {
+      if (name === "select") tone(680, 0.08, "sine", 0.08);
+      if (name === "move") { tone(240, 0.07, "triangle", 0.06); tone(320, 0.09, "triangle", 0.04); }
+      if (name === "attack") sweep(540, 220, 0.09, "sawtooth", 0.06);
+      if (name === "hit") noise(0.08, 0.045);
+      if (name === "death") sweep(180, 70, 0.24, "square", 0.08);
+      if (name === "stage") { tone(330, 0.12, "triangle", 0.05); setTimeout(() => tone(440, 0.14, "triangle", 0.05), 100); }
+      if (name === "victory") [392, 494, 587, 784].forEach((f, i) => setTimeout(() => tone(f, 0.22, "triangle", 0.08), i * 95));
+      if (name === "defeat") [220, 165, 110].forEach((f, i) => setTimeout(() => tone(f, 0.28, "sawtooth", 0.07), i * 120));
+    }
+    function unitAt(x, y, side) {
+      for (let i = units.length - 1; i >= 0; i--) {
+        const unit = units[i], d = def(unit);
+        if (unit.hp > 0 && (!side || unit.side === side) && Math.hypot(unit.x - x, unit.y - y) <= d.radius + 5) return unit;
+      }
+      return null;
+    }
+    function inRect(unit, rect) {
+      const x1 = Math.min(rect.x0, rect.x1), x2 = Math.max(rect.x0, rect.x1), y1 = Math.min(rect.y0, rect.y1), y2 = Math.max(rect.y0, rect.y1);
+      return unit.x >= x1 && unit.x <= x2 && unit.y >= y1 && unit.y <= y2;
+    }
+    function setSelection(ids, preserve) {
+      if (!preserve) selected.clear();
+      ids.forEach(id => {
+        selected.add(id);
+        const unit = units.find(u => u.id === id);
+        if (unit) unit.pulse = 0.35;
+      });
+      pruneSelection();
+      if (ids.length) { playSound("select"); markTutorialUsed(); }
+      updateHud();
+    }
+    function pruneSelection() {
+      const livingPlayers = new Set(units.filter(unit => unit.hp > 0 && unit.side === "player").map(unit => unit.id));
+      selected.forEach(id => { if (!livingPlayers.has(id)) selected.delete(id); });
+    }
+    function selectedUnits() {
+      return units.filter(unit => unit.hp > 0 && unit.side === "player" && selected.has(unit.id));
+    }
+    function updateEnemyAI(dt) {
+      const players = units.filter(unit => unit.hp > 0 && unit.side === "player");
+      units.forEach(unit => {
+        if (unit.hp <= 0 || unit.side !== "enemy") return;
+        unit.aiTimer -= dt;
+        if (unit.aiTimer <= 0) {
+          let nearest = null, nearestDist = Infinity;
+          players.forEach(player => { const d = dist(unit, player); if (d < nearestDist) { nearestDist = d; nearest = player; } });
+          unit.attackTarget = nearest;
+          if (nearest) unit.moveTarget = null;
+          unit.aiTimer = 0.5;
+        }
+      });
+    }
+    function updatePlayerAutoAttack() {
+      const enemies = units.filter(unit => unit.hp > 0 && unit.side === "enemy");
+      units.forEach(unit => {
+        if (unit.hp <= 0 || unit.side !== "player" || unit.attackTarget || unit.moveTarget) return;
+        const d = def(unit);
+        let nearest = null, nearestDist = Infinity;
+        enemies.forEach(enemy => {
+          const distance = dist(unit, enemy);
+          if (distance <= d.range + 8 && distance < nearestDist) { nearestDist = distance; nearest = enemy; }
+        });
+        if (nearest) unit.attackTarget = nearest;
+      });
+    }
+    function updateUnits(dt) {
+      const all = living();
+      all.forEach(unit => {
+        const d = def(unit);
+        let dx = 0, dy = 0, canAttack = false;
+        unit.flash = Math.max(0, unit.flash - dt);
+        unit.pulse = Math.max(0, unit.pulse - dt);
+        if (unit.attackTarget && unit.attackTarget.hp <= 0) unit.attackTarget = null;
+        if (unit.attackTarget && unit.attackTarget.hp > 0) {
+          const distance = dist(unit, unit.attackTarget);
+          if (distance <= d.range) canAttack = true;
+          else if (distance > 0) { dx = (unit.attackTarget.x - unit.x) / distance * d.speed; dy = (unit.attackTarget.y - unit.y) / distance * d.speed; }
+        } else if (unit.moveTarget) {
+          const tx = unit.moveTarget.x - unit.x, ty = unit.moveTarget.y - unit.y, distance = Math.hypot(tx, ty);
+          if (distance <= 4) unit.moveTarget = null;
+          else { dx = tx / distance * d.speed; dy = ty / distance * d.speed; }
+        }
+        all.forEach(other => {
+          if (other === unit) return;
+          const ox = unit.x - other.x, oy = unit.y - other.y, distance = Math.hypot(ox, oy);
+          if (distance > 0 && distance < 18) { const push = (1 - distance / 18) * 100; dx += ox / distance * push; dy += oy / distance * push; }
+        });
+        const mag = Math.hypot(dx, dy);
+        if (mag > d.speed) { dx = dx / mag * d.speed; dy = dy / mag * d.speed; }
+        unit.vx = dx;
+        unit.vy = dy;
+        if (Math.hypot(unit.vx, unit.vy) > 1) unit.facing = Math.atan2(unit.vy, unit.vx);
+        else if (canAttack && unit.attackTarget) unit.facing = Math.atan2(unit.attackTarget.y - unit.y, unit.attackTarget.x - unit.x);
+        unit.x = Math.max(14, Math.min(W - 14, unit.x + unit.vx * dt));
+        unit.y = Math.max(14, Math.min(H - 14, unit.y + unit.vy * dt));
+      });
+    }
+    function updateCombat(dt) {
+      units.forEach(unit => {
+        if (unit.hp <= 0) return;
+        const d = def(unit);
+        unit.attackCooldown -= dt;
+        if (unit.attackTarget && unit.attackTarget.hp > 0 && dist(unit, unit.attackTarget) <= d.range && unit.attackCooldown <= 0) {
+          unit.attackTarget.hp -= d.damage;
+          unit.attackTarget.flash = 0.22;
+          unit.flash = 0.14;
+          unit.attackCooldown = d.interval;
+          playSound(unit.side === "player" ? "attack" : "hit");
+        }
+      });
+    }
+    function cullDead() {
+      let dead = 0;
+      units.forEach(unit => {
+        if (unit.hp <= 0) dead++;
+        if (unit.attackTarget && unit.attackTarget.hp <= 0) unit.attackTarget = null;
+      });
+      if (dead) playSound("death");
+      units = units.filter(unit => unit.hp > 0);
+      pruneSelection();
+    }
+    function checkEnd() {
+      if (state !== "playing") return;
+      const enemies = units.filter(unit => unit.side === "enemy");
+      const players = units.filter(unit => unit.side === "player");
+      if (players.length === 0) { state = "defeat"; playSound("defeat"); }
+      else if (enemies.length === 0 && stageIndex >= stages.length - 1) { state = "complete"; playSound("victory"); }
+      else if (enemies.length === 0) { state = "stageClear"; playSound("victory"); }
+    }
+    function update(dt) {
+      commandMarkers = commandMarkers.filter(marker => (marker.life -= dt) > 0);
+      if (!gameStarted || modalOpen || state !== "playing") return;
+      updateEnemyAI(dt);
+      updatePlayerAutoAttack();
+      updateUnits(dt);
+      updateCombat(dt);
+      cullDead();
+      checkEnd();
+    }
+    function hpColor(t) {
+      const low = [178, 67, 52], high = [91, 157, 82];
+      return `rgb(${Math.round(low[0] + (high[0] - low[0]) * t)},${Math.round(low[1] + (high[1] - low[1]) * t)},${Math.round(low[2] + (high[2] - low[2]) * t)})`;
+    }
+    function drawPoly(points, fill, stroke) {
+      ctx.beginPath();
+      ctx.moveTo(points[0][0], points[0][1]);
+      for (let i = 1; i < points.length; i++) ctx.lineTo(points[i][0], points[i][1]);
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+      if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1.5; ctx.stroke(); }
+    }
+    function drawTerrain() {
+      const stage = stages[stageIndex];
+      stage.polys.forEach((poly, i) => {
+        drawPoly(poly, stage.terrain, "rgba(218,218,172,0.13)");
+        ctx.strokeStyle = "rgba(220,220,170,0.08)";
+        ctx.lineWidth = 1;
+        for (let j = 0; j < 3; j++) {
+          const p = poly[(j + i) % poly.length], q = poly[(j + i + 2) % poly.length];
+          ctx.beginPath();
+          ctx.moveTo(p[0] * 0.72 + q[0] * 0.28, p[1] * 0.72 + q[1] * 0.28);
+          ctx.lineTo(p[0] * 0.25 + q[0] * 0.75, p[1] * 0.25 + q[1] * 0.75);
+          ctx.stroke();
+        }
+      });
+      ctx.fillStyle = "rgba(214,214,158,0.18)";
+      for (let i = 0; i < 70; i++) {
+        const x = (i * 97 + stageIndex * 53) % W, y = (i * 43 + 71) % H;
+        ctx.fillRect(x, y, 1, 1);
+      }
+      drawOldTowerInn();
+      const gradient = ctx.createRadialGradient(W / 2, H / 2, 210, W / 2, H / 2, 520);
+      gradient.addColorStop(0, "rgba(0,0,0,0)");
+      gradient.addColorStop(1, "rgba(0,0,0,0.32)");
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, W, H);
+    }
+    function drawOldTowerInn() {
+      ctx.save();
+      ctx.translate(112, 94);
+      ctx.fillStyle = "rgba(18,20,14,0.62)";
+      ctx.beginPath();
+      ctx.ellipse(30, 38, 62, 14, -0.08, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#152116";
+      ctx.strokeStyle = "rgba(225,213,164,0.26)";
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(8, 10, 24, 44);
+      ctx.strokeRect(8, 10, 24, 44);
+      ctx.beginPath();
+      ctx.moveTo(4, 10);
+      ctx.lineTo(20, -3);
+      ctx.lineTo(36, 10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#1e2b18";
+      ctx.beginPath();
+      ctx.moveTo(40, 26);
+      ctx.lineTo(76, 18);
+      ctx.lineTo(102, 34);
+      ctx.lineTo(98, 58);
+      ctx.lineTo(44, 58);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(199,177,111,0.38)";
+      ctx.beginPath();
+      ctx.moveTo(66, 38);
+      ctx.lineTo(66, 58);
+      ctx.moveTo(54, 43);
+      ctx.lineTo(88, 43);
+      ctx.stroke();
+      ctx.restore();
+    }
+    function oriented(unit, points) {
+      const a = unit.facing, cos = Math.cos(a), sin = Math.sin(a);
+      return points.map(p => [unit.x + p[0] * cos - p[1] * sin, unit.y + p[0] * sin + p[1] * cos]);
+    }
+    function drawSelectionRings() {
+      units.forEach(unit => {
+        if (unit.side !== "player" || !selected.has(unit.id)) return;
+        const d = def(unit), pulse = unit.pulse > 0 ? unit.pulse * 10 : 0;
+        ctx.beginPath();
+        ctx.arc(unit.x, unit.y, d.radius + 7 + pulse, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(210, 190, 116, ${0.85 - pulse * 0.04})`;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      });
+    }
+    function drawPlayer(unit) {
+      const d = def(unit), a = unit.facing;
+      ctx.save();
+      ctx.translate(unit.x, unit.y);
+      ctx.rotate(a);
+      ctx.fillStyle = "rgba(0,0,0,0.32)";
+      ctx.beginPath();
+      ctx.ellipse(0, 9, d.radius + 5, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#172332";
+      ctx.lineWidth = 2;
+      ctx.fillStyle = d.color;
+      ctx.beginPath();
+      ctx.arc(0, 0, d.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "rgba(230,238,230,0.22)";
+      ctx.beginPath();
+      ctx.ellipse(-3, -5, d.radius * 0.55, d.radius * 0.28, -0.45, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#2a4a58";
+      ctx.strokeStyle = "#d5d7c8";
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(3, -8);
+      ctx.lineTo(13, -3);
+      ctx.lineTo(10, 8);
+      ctx.lineTo(2, 11);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = "#d7c893";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(5, 0);
+      ctx.lineTo(d.radius + 13, 0);
+      ctx.stroke();
+      ctx.restore();
+    }
+    function drawEnemy(unit) {
+      const d = def(unit), flash = unit.flash > 0;
+      ctx.save();
+      ctx.translate(unit.x, unit.y);
+      ctx.rotate(unit.facing);
+      ctx.fillStyle = "rgba(0,0,0,0.36)";
+      ctx.beginPath();
+      ctx.ellipse(0, 9, d.radius + 5, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = flash ? "#d56b52" : d.color;
+      ctx.strokeStyle = "#351615";
+      ctx.lineWidth = unit.kind === "brute" ? 3 : 2;
+      if (unit.kind === "brute") drawPoly([[16,-12],[16,12],[-11,15],[-17,0],[-11,-15]], ctx.fillStyle, ctx.strokeStyle);
+      else if (unit.kind === "skirmisher") drawPoly([[16,0],[-4,10],[-14,0],[-4,-10]], ctx.fillStyle, ctx.strokeStyle);
+      else if (unit.kind === "shaman") drawPoly([[15,0],[4,7],[-4,12],[-13,0],[-4,-12],[4,-7]], ctx.fillStyle, ctx.strokeStyle);
+      else drawPoly([[15,0],[-12,12],[-8,0],[-12,-12]], ctx.fillStyle, ctx.strokeStyle);
+      ctx.strokeStyle = d.accent;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-1, -8);
+      ctx.lineTo(10, 6);
+      ctx.stroke();
+      if (unit.kind === "shaman") {
+        ctx.beginPath();
+        ctx.arc(0, 0, 16, -0.8, 0.8);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    function drawUnits() {
+      units.forEach(unit => unit.side === "player" ? drawPlayer(unit) : drawEnemy(unit));
+    }
+    function drawHpBars() {
+      units.forEach(unit => {
+        const d = def(unit), width = d.bar, height = 5, t = clamp01(unit.hp / unit.maxHp);
+        const x = unit.x - width / 2, y = unit.y - d.radius - 13;
+        ctx.fillStyle = "rgba(7,9,6,0.78)";
+        ctx.fillRect(x - 1, y - 1, width + 2, height + 2);
+        ctx.fillStyle = "#1c2218";
+        ctx.fillRect(x, y, width, height);
+        ctx.fillStyle = hpColor(t);
+        ctx.fillRect(x, y, width * t, height);
+        ctx.strokeStyle = "rgba(230,238,210,0.22)";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x - 0.5, y - 0.5, width + 1, height + 1);
+      });
+    }
+    function drawDrag() {
+      if (!drag || !drag.active) return;
+      const x = Math.min(drag.x0, drag.x1), y = Math.min(drag.y0, drag.y1), w = Math.abs(drag.x1 - drag.x0), h = Math.abs(drag.y1 - drag.y0);
+      ctx.fillStyle = "rgba(199, 177, 111, 0.16)";
+      ctx.strokeStyle = "rgba(232, 225, 200, 0.88)";
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeRect(x, y, w, h);
+    }
+    function drawCommandMarkers() {
+      commandMarkers.forEach(marker => {
+        const p = 1 - marker.life / marker.max;
+        const r = 10 + p * 26;
+        ctx.globalAlpha = marker.life / marker.max;
+        ctx.strokeStyle = marker.type === "attack" ? "#c65b45" : "#b9d7c2";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(marker.x, marker.y, r, 0, Math.PI * 2);
+        ctx.stroke();
+        if (marker.type === "attack") {
+          ctx.beginPath();
+          ctx.moveTo(marker.x - r * 0.7, marker.y);
+          ctx.lineTo(marker.x + r * 0.7, marker.y);
+          ctx.moveTo(marker.x, marker.y - r * 0.7);
+          ctx.lineTo(marker.x, marker.y + r * 0.7);
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+      });
+    }
+    function render() {
+      const stage = stages[stageIndex];
+      ctx.fillStyle = stage.bg;
+      ctx.fillRect(0, 0, W, H);
+      drawTerrain();
+      drawSelectionRings();
+      drawUnits();
+      drawHpBars();
+      drawCommandMarkers();
+      drawDrag();
+    }
+    function loop(now) {
+      const dt = Math.min((now - last) / 1000, 0.1);
+      last = now;
+      update(dt);
+      render();
+      updateHud();
+      requestAnimationFrame(loop);
+    }
+    function updateHud() {
+      const stage = stages[stageIndex], track = currentTrackIndex >= 0 ? musicTracks[currentTrackIndex].title : "The Old Tower Inn";
+      const soldiers = units.filter(unit => unit.side === "player").length;
+      const raiders = units.filter(unit => unit.side === "enemy").length;
+      const selectedCount = selectedUnits().length;
+      dom.title.textContent = stage.name;
+      dom.track.textContent = track;
+      dom.stage.textContent = `Stage ${stageIndex + 1} / ${stages.length}`;
+      dom.soldiers.textContent = `Soldiers ${soldiers}`;
+      dom.raiders.textContent = `Raiders ${raiders}`;
+      dom.audioButton.textContent = settings.muted ? "Muted" : audioOn ? "Audio On" : "Enable Audio";
+      dom.selectedCount.textContent = `${selectedCount} selected`;
+      dom.selectedPanel.classList.toggle("visible", selectedCount > 0);
+      dom.tutorial.classList.toggle("faded", tutorialUsed);
+      dom.endPanel.classList.toggle("visible", state !== "playing" && gameStarted);
+      if (state === "stageClear") { dom.endTitle.textContent = "Stage Clear"; dom.endSubtitle.textContent = "The next raid is forming."; dom.endButton.textContent = "Next Stage"; }
+      if (state === "complete") { dom.endTitle.textContent = "Campaign Won"; dom.endSubtitle.textContent = "All raider camps are broken."; dom.endButton.textContent = "Restart"; }
+      if (state === "defeat") { dom.endTitle.textContent = "Defeated"; dom.endSubtitle.textContent = "Your company has fallen."; dom.endButton.textContent = "Restart"; }
+    }
+    function markTutorialUsed() {
+      tutorialUsed = true;
+    }
+    function openSettings() {
+      modalOpen = true;
+      dom.backdrop.classList.add("open");
+      dom.backdrop.setAttribute("aria-hidden", "false");
+      dom.closeSettings.focus();
+    }
+    function closeSettings() {
+      modalOpen = false;
+      dom.backdrop.classList.remove("open");
+      dom.backdrop.setAttribute("aria-hidden", "true");
+    }
+    function beginGame() {
+      gameStarted = true;
+      dom.credits.classList.add("hidden");
+      startAudio();
+    }
+    function setCreditsContent(kind) {
+      introState = kind;
+      if (kind === "credits_studio") dom.creditsCard.innerHTML = `<div class="temple-mark"></div><div class="credit-kicker">Symposium Studios</div>`;
+      if (kind === "credits_production") dom.creditsCard.innerHTML = `<div class="temple-mark"></div><div class="credit-small">A Marcus Vale Production</div>`;
+      if (kind === "title_card") dom.creditsCard.innerHTML = `<div class="title-name">Green Ford</div><div class="title-sub">The Old Tower Inn</div><div class="begin-prompt">Click to Begin</div>`;
+    }
+    function scheduleCredits() {
+      setCreditsContent("credits_studio");
+      introTimers.push(setTimeout(() => setCreditsContent("credits_production"), 2300));
+      introTimers.push(setTimeout(() => setCreditsContent("title_card"), 4600));
+    }
+    function skipCredits() {
+      introTimers.forEach(clearTimeout);
+      introTimers = [];
+      if (introState !== "title_card") setCreditsContent("title_card");
+      else beginGame();
+    }
+    canvas.addEventListener("contextmenu", event => event.preventDefault());
+    canvas.addEventListener("mousedown", event => {
+      mouse = mousePos(event);
+      if (!gameStarted || modalOpen || state !== "playing") return;
+      if (event.button === 0) drag = { x0: mouse.x, y0: mouse.y, x1: mouse.x, y1: mouse.y, active: true, shift: event.shiftKey };
+      if (event.button === 2) {
+        event.preventDefault();
+        const target = unitAt(mouse.x, mouse.y, "enemy");
+        const group = selectedUnits();
+        group.forEach(unit => {
+          if (target) { unit.attackTarget = target; unit.moveTarget = null; }
+          else { unit.moveTarget = { x: mouse.x, y: mouse.y }; unit.attackTarget = null; }
+        });
+        if (group.length) {
+          commandMarkers.push({ x: mouse.x, y: mouse.y, type: target ? "attack" : "move", life: 0.55, max: 0.55 });
+          playSound(target ? "attack" : "move");
+          markTutorialUsed();
+        }
+      }
+    });
+    canvas.addEventListener("mousemove", event => {
+      mouse = mousePos(event);
+      if (drag && drag.active) { drag.x1 = mouse.x; drag.y1 = mouse.y; }
+    });
+    canvas.addEventListener("mouseup", event => {
+      mouse = mousePos(event);
+      if (!gameStarted || modalOpen || state !== "playing" || event.button !== 0 || !drag) return;
+      drag.x1 = mouse.x;
+      drag.y1 = mouse.y;
+      const distance = Math.hypot(drag.x1 - drag.x0, drag.y1 - drag.y0);
+      if (distance < 5) {
+        const target = unitAt(mouse.x, mouse.y, "player");
+        if (target) {
+          if (event.shiftKey || drag.shift) selected.has(target.id) ? selected.delete(target.id) : selected.add(target.id);
+          else { selected.clear(); selected.add(target.id); }
+          target.pulse = 0.35;
+          playSound("select");
+          markTutorialUsed();
+        } else if (!(event.shiftKey || drag.shift)) selected.clear();
+      } else {
+        const ids = units.filter(unit => unit.side === "player" && inRect(unit, drag)).map(unit => unit.id);
+        setSelection(ids, event.shiftKey || drag.shift);
+      }
+      drag = null;
+      updateHud();
+    });
+    dom.audioButton.addEventListener("click", () => {
+      if (!audioOn) startAudio();
+      else { settings.muted = !settings.muted; saveSettings(); applyAudioSettings(); }
+    });
+    dom.settingsButton.addEventListener("click", openSettings);
+    dom.closeSettings.addEventListener("click", closeSettings);
+    dom.resume.addEventListener("click", closeSettings);
+    dom.restartStage.addEventListener("click", restartStage);
+    dom.fullscreen.addEventListener("click", () => {
+      if (!document.fullscreenElement) shell.requestFullscreen?.();
+      else document.exitFullscreen?.();
+    });
+    dom.musicVolume.addEventListener("input", () => { settings.musicVolume = clamp01(Number(dom.musicVolume.value)); saveSettings(); applyAudioSettings(); });
+    dom.sfxVolume.addEventListener("input", () => { settings.sfxVolume = clamp01(Number(dom.sfxVolume.value)); saveSettings(); applyAudioSettings(); });
+    dom.muteToggle.addEventListener("change", () => { settings.muted = dom.muteToggle.checked; saveSettings(); applyAudioSettings(); });
+    dom.tutorialToggle.addEventListener("change", () => { settings.showTutorial = dom.tutorialToggle.checked; saveSettings(); applyAudioSettings(); });
+    dom.backdrop.addEventListener("mousedown", event => { if (event.target === dom.backdrop) closeSettings(); });
+    dom.endButton.addEventListener("click", () => {
+      if (state === "stageClear") { stageIndex++; startStage(); }
+      else resetCampaign();
+    });
+    dom.credits.addEventListener("click", skipCredits);
+    window.addEventListener("keydown", event => {
+      if (event.key === "Escape" && modalOpen) closeSettings();
+      if (!gameStarted && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); skipCredits(); }
+    });
+    window.addEventListener("resize", resizeCanvas);
+    resizeCanvas();
+    applyAudioSettings();
+    resetCampaign();
+    scheduleCredits();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
