@@ -391,6 +391,9 @@
       font-family: var(--title-font); font-size: clamp(32px, 5vw, 48px);
       letter-spacing: 0.14em; text-transform: uppercase; color: var(--ivory);
     }
+    .hud.large-text { font-size: 1.2em; }
+    .stats-line { font-family: var(--hud-font); font-size: 12px; color: var(--muted); margin-top: 12px; letter-spacing: 0.06em; }
+    .credit-stats { font-family: var(--hud-font); font-size: 13px; color: var(--muted); margin: 16px 0 22px; letter-spacing: 0.05em; }
     .choice-card {
       position: absolute;
       left: 50%; top: 50%;
@@ -507,6 +510,14 @@
             <span>Show Tutorial Hints</span>
             <input id="tutorialToggle" type="checkbox">
           </label>
+          <label class="setting-row toggle-row">
+            <span>Reduce Motion</span>
+            <input id="reduceMotionToggle" type="checkbox">
+          </label>
+          <label class="setting-row toggle-row">
+            <span>Larger Text</span>
+            <input id="largerTextToggle" type="checkbox">
+          </label>
           <div class="modal-actions">
             <button class="ui-button" id="resumeButton" type="button">Resume</button>
             <button class="ui-button" id="restartStageButton" type="button">Restart Stage</button>
@@ -581,7 +592,10 @@
       pauseOverlay: document.getElementById("pauseOverlay"),
       resumeGame: document.getElementById("resumeGame"),
       abilityBtn: document.getElementById("abilityBtn"),
+      hud: document.getElementById("hud"),
       hudObjective: document.getElementById("hudObjective"),
+      reduceMotionToggle: document.getElementById("reduceMotionToggle"),
+      largerTextToggle: document.getElementById("largerTextToggle"),
       choiceCard: document.getElementById("choiceCard"),
       choiceOptions: document.getElementById("choiceOptions"),
       choiceCardSub: document.getElementById("choiceCardSub")
@@ -605,7 +619,7 @@
     let introTimers = [];
     let commandMarkers = [];
     let tutorialUsed = false;
-    const defaults = { musicVolume: 0.45, sfxVolume: 0.8, muted: false, showTutorial: true };
+    const defaults = { musicVolume: 0.45, sfxVolume: 0.8, muted: false, showTutorial: true, reduceMotion: false, largerText: false, highestStageCleared: 0, totalKills: 0, veteransPromoted: 0, fastestCampaignSeconds: null };
     const settings = loadSettings();
     const PARTICLE_CAP = 400;
     let particles = [];
@@ -640,6 +654,10 @@
     let objectiveHeld = 0;
     let waveIndex = 0;
     let waveTimer = 0;
+    let transitionPending = null;
+    let transitionStart = 0;
+    let transitionFade = 0;
+    let campaignStats = { kills: 0, unitsLost: 0, elapsed: 0, won: false };
 
     function loadSettings() {
       try { return { ...defaults, ...JSON.parse(localStorage.getItem("greenFordSettings") || "{}") }; }
@@ -686,6 +704,7 @@
       if (particles.length < PARTICLE_CAP) { particles.push(p); } else { particles[pHead] = p; pHead = (pHead + 1) % PARTICLE_CAP; }
     }
     function spawnFireflies() {
+      if (settings.reduceMotion) return;
       const n = Math.round(rand(8, 13));
       for (let i = 0; i < n; i++) emitParticle('firefly', rand(40, W - 40), rand(40, H - 40), 0, 0, 999, '#c7b16f', rand(1.5, 2.8), 0);
     }
@@ -725,8 +744,15 @@
       damageNumbers.push({ x, y, value, life: 0.7, maxLife: 0.7, crit, red: tgt.side === 'player', heal: !!tgt.heal });
     }
     function resetCampaign() {
+      settings.totalKills += campaignStats.kills;
+      settings.veteransPromoted += campaign.survivors.filter(s => s.kills >= 3).length;
+      if (campaignStats.won && (settings.fastestCampaignSeconds === null || campaignStats.elapsed < settings.fastestCampaignSeconds)) {
+        settings.fastestCampaignSeconds = Math.round(campaignStats.elapsed);
+      }
+      saveSettings();
       stageIndex = 0;
       campaign = { survivors: [], unlockedKinds: [] };
+      campaignStats = { kills: 0, unitsLost: 0, elapsed: 0, won: false };
       startStage();
     }
     function startStage() {
@@ -761,7 +787,7 @@
       if (musicTracks.length > 1) while (next === currentTrackIndex) next = Math.floor(Math.random() * musicTracks.length);
       currentTrackIndex = next;
     }
-    function triggerShake(amp, dur) { if (amp >= shake.amp || shake.t <= 0) { shake.amp = amp; shake.t = dur; } }
+    function triggerShake(amp, dur) { if (settings.reduceMotion) return; if (amp >= shake.amp || shake.t <= 0) { shake.amp = amp; shake.t = dur; } }
     function makeReverbImpulse() {
       const sr = audioCtx.sampleRate, len = Math.floor(sr * 0.7);
       const buf = audioCtx.createBuffer(2, len, sr);
@@ -807,6 +833,9 @@
       dom.muteToggle.checked = settings.muted;
       dom.tutorialToggle.checked = settings.showTutorial;
       dom.tutorial.style.display = settings.showTutorial ? "block" : "none";
+      dom.reduceMotionToggle.checked = settings.reduceMotion;
+      dom.largerTextToggle.checked = settings.largerText;
+      dom.hud.classList.toggle('large-text', settings.largerText);
       updateHud();
     }
     function startAudio() {
@@ -1007,6 +1036,7 @@
     function awardKill(unit) {
       if (!unit || unit.hp <= 0 || unit.side !== 'player') return;
       unit.kills++;
+      campaignStats.kills++;
       if (unit.kills >= 8 && unit.rankApplied < 2) {
         unit.maxHp = Math.round(unit.maxHp * 1.1);
         unit.rankApplied = 2;
@@ -1179,7 +1209,7 @@
           dead++;
           spawnDeath(unit);
           playDeathSound(unit.kind);
-          if (unit.side === 'player') triggerShake(3, 0.15);
+          if (unit.side === 'player') { triggerShake(3, 0.15); campaignStats.unitsLost++; }
           if (unit.kind === 'captain') {
             for (let i = 0; i < 2; i++) spawns.push(createUnit('raider', Math.max(14, Math.min(W - 14, unit.x + rand(-50, 50))), Math.max(14, Math.min(H - 14, unit.y + rand(-50, 50)))));
           }
@@ -1190,29 +1220,45 @@
       units.push(...spawns);
       pruneSelection();
     }
+    function triggerTransition(kind) {
+      if (settings.reduceMotion) {
+        state = kind;
+        if (kind === 'complete') scheduleVictoryCredits();
+        updateHud();
+      } else {
+        state = 'transitioning';
+        transitionPending = kind;
+        transitionStart = performance.now();
+        transitionFade = 0;
+      }
+    }
+    function scheduleVictoryCredits() {
+      campaignStats.won = true;
+      dom.credits.classList.remove("hidden");
+      setCreditsContent("credits_studio");
+      introTimers.push(setTimeout(() => setCreditsContent("credits_production"), 2300));
+      introTimers.push(setTimeout(() => setCreditsContent("complete"), 4600));
+    }
     function checkEnd() {
       if (state !== "playing") return;
       const enemies = units.filter(unit => unit.side === "enemy");
       const players = units.filter(unit => unit.side === "player");
-      if (players.length === 0) { state = "defeat"; playSound("defeat"); triggerShake(6, 0.4); return; }
+      if (players.length === 0) { playSound("defeat"); triggerShake(6, 0.4); triggerTransition("defeat"); return; }
       const stage = stages[stageIndex];
       const isLast = stageIndex >= stages.length - 1;
-      const saveSurvivors = () => { campaign.survivors = players.map(u => ({ kind: u.kind, hp: u.hp, maxHp: u.maxHp, kills: u.kills, rankApplied: u.rankApplied })); };
+      const saveSurvivors = () => {
+        campaign.survivors = players.map(u => ({ kind: u.kind, hp: u.hp, maxHp: u.maxHp, kills: u.kills, rankApplied: u.rankApplied }));
+        settings.highestStageCleared = Math.max(settings.highestStageCleared, stageIndex + 1);
+        saveSettings();
+      };
+      const winStage = () => { playSound("victory"); triggerShake(6, 0.4); triggerTransition(isLast ? "complete" : "stageClear"); };
       if (stage.objective === 'defend') {
-        if (objectiveTimer >= stage.time) {
-          saveSurvivors();
-          if (isLast) { state = "complete"; } else { state = "stageClear"; }
-          playSound("victory"); triggerShake(6, 0.4);
-        }
+        if (objectiveTimer >= stage.time) { saveSurvivors(); winStage(); }
       } else if (stage.objective === 'hold') {
-        if (objectiveHeld >= stage.holdTime) {
-          saveSurvivors();
-          if (isLast) { state = "complete"; } else { state = "stageClear"; }
-          playSound("victory"); triggerShake(6, 0.4);
-        }
+        if (objectiveHeld >= stage.holdTime) { saveSurvivors(); winStage(); }
       } else {
-        if (enemies.length === 0 && isLast) { state = "complete"; playSound("victory"); triggerShake(6, 0.4); }
-        else if (enemies.length === 0) { saveSurvivors(); state = "stageClear"; playSound("victory"); triggerShake(6, 0.4); }
+        if (enemies.length === 0 && isLast) { playSound("victory"); triggerShake(6, 0.4); triggerTransition("complete"); }
+        else if (enemies.length === 0) { saveSurvivors(); winStage(); }
       }
     }
     function updateParticles(dt) {
@@ -1276,7 +1322,8 @@
       shake.t = Math.max(0, shake.t - dt);
       updateParticles(dt);
       updateDamageNumbers(dt);
-      if (!gameStarted || modalOpen || paused || state !== "playing") return;
+      if (!gameStarted || modalOpen || paused || (state !== "playing" && state !== "transitioning")) return;
+      campaignStats.elapsed += dt;
       updateEnemyAI(dt);
       updateEnemyAbilities(dt);
       updatePlayerAutoAttack();
@@ -1718,10 +1765,35 @@
       if (shake.t > 0) ctx.restore();
     }
     function loop(now) {
-      const dt = Math.min((now - last) / 1000, 0.1);
+      const rawDt = Math.min((now - last) / 1000, 0.1);
       last = now;
+      let dt = rawDt;
+      if (state === "transitioning") {
+        const elapsed = now - transitionStart;
+        if (elapsed < 1200) {
+          dt = settings.reduceMotion ? 0 : rawDt * 0.4;
+        } else {
+          dt = 0;
+          transitionFade = Math.min(1, (elapsed - 1200) / 500);
+          if (transitionFade >= 1) {
+            const pending = transitionPending;
+            state = pending;
+            transitionPending = null;
+            transitionFade = 0;
+            if (pending === 'complete') scheduleVictoryCredits();
+            updateHud();
+          }
+        }
+      }
       update(dt);
       render();
+      if (transitionFade > 0) {
+        ctx.save();
+        ctx.globalAlpha = transitionFade;
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0, 0, W, H);
+        ctx.restore();
+      }
       updateHud();
       requestAnimationFrame(loop);
     }
@@ -1760,10 +1832,15 @@
         dom.hudObjective.style.display = 'none';
       }
       dom.tutorial.classList.toggle("faded", tutorialUsed);
-      dom.endPanel.classList.toggle("visible", state !== "playing" && state !== "choosing" && gameStarted);
+      dom.endPanel.classList.toggle("visible", state !== "playing" && state !== "choosing" && state !== "transitioning" && state !== "complete" && gameStarted);
       if (state === "stageClear") { dom.endTitle.textContent = "Stage Clear"; dom.endSubtitle.textContent = "The next raid is forming."; dom.endButton.textContent = "Next Stage"; }
-      if (state === "complete") { dom.endTitle.textContent = "Campaign Won"; dom.endSubtitle.textContent = "All raider camps are broken."; dom.endButton.textContent = "Restart"; }
-      if (state === "defeat") { dom.endTitle.textContent = "Defeated"; dom.endSubtitle.textContent = "Your company has fallen."; dom.endButton.textContent = "Restart"; }
+      if (state === "defeat") {
+        const e = campaignStats.elapsed;
+        const m = Math.floor(e / 60), s = String(Math.floor(e % 60)).padStart(2, '0');
+        dom.endTitle.textContent = "Defeated";
+        dom.endSubtitle.textContent = `${campaignStats.kills} kills · ${campaignStats.unitsLost} lost · ${m}:${s} elapsed`;
+        dom.endButton.textContent = "Restart";
+      }
     }
     function markTutorialUsed() {
       tutorialUsed = true;
@@ -1788,7 +1865,19 @@
       introState = kind;
       if (kind === "credits_studio") dom.creditsCard.innerHTML = `<div class="temple-mark"></div><div class="credit-kicker">Symposium Studios</div>`;
       if (kind === "credits_production") dom.creditsCard.innerHTML = `<div class="temple-mark"></div><div class="credit-small">A Marcus Vale Production</div>`;
-      if (kind === "title_card") dom.creditsCard.innerHTML = `<div class="title-name">Green Ford</div><div class="title-sub">The Old Tower Inn</div><div class="begin-prompt">Click to Begin</div>`;
+      if (kind === "title_card") {
+        const best = settings.highestStageCleared > 0 ? `<div class="stats-line">Stage ${settings.highestStageCleared} cleared · ${settings.totalKills} kills</div>` : '';
+        dom.creditsCard.innerHTML = `<div class="title-name">Green Ford</div><div class="title-sub">The Old Tower Inn</div><div class="begin-prompt">Click to Begin</div>${best}`;
+      }
+      if (kind === "complete") {
+        const e = campaignStats.elapsed;
+        const m = Math.floor(e / 60), s = String(Math.floor(e % 60)).padStart(2, '0');
+        dom.creditsCard.innerHTML = `<div class="temple-mark"></div><div class="credit-kicker">Symposium Studios</div><div class="credit-small">A Marcus Vale Production</div><div class="title-name" style="margin-top:18px">Campaign Won</div><div class="credit-stats">${campaignStats.kills} kills · ${campaignStats.unitsLost} lost · ${m}:${s} elapsed</div><div class="begin-prompt" id="playAgainBtn">Play Again</div>`;
+        setTimeout(() => {
+          const btn = document.getElementById("playAgainBtn");
+          if (btn) btn.addEventListener("click", ev => { ev.stopPropagation(); dom.credits.classList.add("hidden"); resetCampaign(); });
+        }, 0);
+      }
     }
     function scheduleCredits() {
       setCreditsContent("credits_studio");
@@ -1796,6 +1885,7 @@
       introTimers.push(setTimeout(() => setCreditsContent("title_card"), 4600));
     }
     function skipCredits() {
+      if (introState === "complete") return;
       introTimers.forEach(clearTimeout);
       introTimers = [];
       if (introState !== "title_card") setCreditsContent("title_card");
@@ -1974,6 +2064,8 @@
     dom.sfxVolume.addEventListener("input", () => { settings.sfxVolume = clamp01(Number(dom.sfxVolume.value)); saveSettings(); applyAudioSettings(); });
     dom.muteToggle.addEventListener("change", () => { settings.muted = dom.muteToggle.checked; saveSettings(); applyAudioSettings(); });
     dom.tutorialToggle.addEventListener("change", () => { settings.showTutorial = dom.tutorialToggle.checked; saveSettings(); applyAudioSettings(); });
+    dom.reduceMotionToggle.addEventListener("change", () => { settings.reduceMotion = dom.reduceMotionToggle.checked; saveSettings(); applyAudioSettings(); });
+    dom.largerTextToggle.addEventListener("change", () => { settings.largerText = dom.largerTextToggle.checked; saveSettings(); applyAudioSettings(); });
     dom.backdrop.addEventListener("pointerdown", event => { if (event.target === dom.backdrop) closeSettings(); });
     dom.endButton.addEventListener("click", () => {
       if (state === "stageClear") {
