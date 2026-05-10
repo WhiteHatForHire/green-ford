@@ -380,6 +380,16 @@
       text-transform: uppercase;
       color: var(--muted);
     }
+    .pause-overlay {
+      position: absolute; inset: 0; display: none; flex-direction: column;
+      align-items: center; justify-content: center; gap: 22px;
+      background: rgba(3, 8, 5, 0.62); z-index: 5; pointer-events: auto;
+    }
+    .pause-overlay.visible { display: flex; }
+    .pause-title {
+      font-family: var(--title-font); font-size: clamp(32px, 5vw, 48px);
+      letter-spacing: 0.14em; text-transform: uppercase; color: var(--ivory);
+    }
     @media (max-width: 720px) {
       body { padding: 0; }
       .game-shell {
@@ -426,6 +436,10 @@
         <div class="end-subtitle" id="endSubtitle">The next raid is forming.</div>
         <button class="ui-button" id="endButton" type="button">Next Stage</button>
       </section>
+      <div class="pause-overlay" id="pauseOverlay">
+        <div class="pause-title">Paused</div>
+        <button class="ui-button" id="resumeGame" type="button">Resume</button>
+      </div>
     </div>
     <div class="modal-backdrop" id="settingsBackdrop" aria-hidden="true">
       <section class="modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
@@ -517,7 +531,9 @@
       endSubtitle: document.getElementById("endSubtitle"),
       endButton: document.getElementById("endButton"),
       credits: document.getElementById("credits"),
-      creditsCard: document.getElementById("creditsCard")
+      creditsCard: document.getElementById("creditsCard"),
+      pauseOverlay: document.getElementById("pauseOverlay"),
+      resumeGame: document.getElementById("resumeGame")
     };
     let units = [];
     let selected = new Set();
@@ -552,6 +568,9 @@
     let musicGain = null;
     let longPressTimer = null;
     const activePointers = new Map();
+    let paused = false;
+    let tabKindIndex = 0;
+    const controlGroups = [[], [], []];
     const projKinds = {
       rifle: { kind: 'bullet', speed: 520 }, scout: { kind: 'arrow', speed: 380 },
       lancer: { kind: 'bolt', speed: 440 }, raider: { kind: 'spear', speed: 320 },
@@ -582,7 +601,7 @@
     }
     function createUnit(kind, x, y) {
       const d = unitDefs[kind];
-      return { id: nextId++, side: d.side, kind, x, y, vx: 0, vy: 0, hp: d.maxHp, maxHp: d.maxHp, facing: d.side === "player" ? 0 : Math.PI, moveTarget: null, attackTarget: null, attackCooldown: rand(0, 0.4), aiTimer: rand(0, 0.5), flash: 0, pulse: 0, dustTimer: 0 };
+      return { id: nextId++, side: d.side, kind, x, y, vx: 0, vy: 0, hp: d.maxHp, maxHp: d.maxHp, facing: d.side === "player" ? 0 : Math.PI, moveTarget: null, attackTarget: null, attackCooldown: rand(0, 0.4), aiTimer: rand(0, 0.5), flash: 0, pulse: 0, dustTimer: 0, holdPosition: false, attackMove: false };
     }
     function emitParticle(kind, x, y, vx, vy, life, color, size, gravity) {
       if (touchDevice && kind === 'dust') return;
@@ -841,7 +860,7 @@
     function updatePlayerAutoAttack() {
       const enemies = units.filter(unit => unit.hp > 0 && unit.side === "enemy");
       units.forEach(unit => {
-        if (unit.hp <= 0 || unit.side !== "player" || unit.attackTarget || unit.moveTarget) return;
+        if (unit.hp <= 0 || unit.side !== "player" || unit.attackTarget || (unit.moveTarget && !unit.attackMove)) return;
         const d = def(unit);
         let nearest = null, nearestDist = Infinity;
         enemies.forEach(enemy => {
@@ -862,10 +881,10 @@
         if (unit.attackTarget && unit.attackTarget.hp > 0) {
           const distance = dist(unit, unit.attackTarget);
           if (distance <= d.range) canAttack = true;
-          else if (distance > 0) { dx = (unit.attackTarget.x - unit.x) / distance * d.speed; dy = (unit.attackTarget.y - unit.y) / distance * d.speed; }
-        } else if (unit.moveTarget) {
+          else if (distance > 0 && !unit.holdPosition) { dx = (unit.attackTarget.x - unit.x) / distance * d.speed; dy = (unit.attackTarget.y - unit.y) / distance * d.speed; }
+        } else if (unit.moveTarget && !unit.holdPosition) {
           const tx = unit.moveTarget.x - unit.x, ty = unit.moveTarget.y - unit.y, distance = Math.hypot(tx, ty);
-          if (distance <= 4) unit.moveTarget = null;
+          if (distance <= 4) { unit.moveTarget = null; unit.attackMove = false; }
           else { dx = tx / distance * d.speed; dy = ty / distance * d.speed; }
         }
         all.forEach(other => {
@@ -1004,7 +1023,9 @@
     function update(dt) {
       commandMarkers = commandMarkers.filter(marker => (marker.life -= dt) > 0);
       shake.t = Math.max(0, shake.t - dt);
-      if (!gameStarted || modalOpen || state !== "playing") return;
+      updateParticles(dt);
+      updateDamageNumbers(dt);
+      if (!gameStarted || modalOpen || paused || state !== "playing") return;
       updateEnemyAI(dt);
       updatePlayerAutoAttack();
       updateUnits(dt);
@@ -1012,8 +1033,6 @@
       updateProjectiles(dt);
       cullDead();
       checkEnd();
-      updateParticles(dt);
-      updateDamageNumbers(dt);
     }
     function hpColor(t) {
       const low = [178, 67, 52], high = [91, 157, 82];
@@ -1416,12 +1435,18 @@
       if (introState !== "title_card") setCreditsContent("title_card");
       else beginGame();
     }
+    function togglePause() {
+      if (!gameStarted || (state !== "playing" && !paused)) return;
+      paused = !paused;
+      dom.pauseOverlay.classList.toggle("visible", paused);
+    }
     function issueCommand(x, y) {
       const target = unitAt(x, y, "enemy");
       const group = selectedUnits();
       group.forEach(unit => {
         if (target) { unit.attackTarget = target; unit.moveTarget = null; }
         else { unit.moveTarget = { x, y }; unit.attackTarget = null; }
+        unit.holdPosition = false; unit.attackMove = false;
       });
       if (group.length) {
         commandMarkers.push({ x, y, type: target ? "attack" : "move", life: 0.55, max: 0.55 });
@@ -1523,15 +1548,46 @@
     dom.sfxVolume.addEventListener("input", () => { settings.sfxVolume = clamp01(Number(dom.sfxVolume.value)); saveSettings(); applyAudioSettings(); });
     dom.muteToggle.addEventListener("change", () => { settings.muted = dom.muteToggle.checked; saveSettings(); applyAudioSettings(); });
     dom.tutorialToggle.addEventListener("change", () => { settings.showTutorial = dom.tutorialToggle.checked; saveSettings(); applyAudioSettings(); });
-    dom.backdrop.addEventListener("mousedown", event => { if (event.target === dom.backdrop) closeSettings(); });
+    dom.backdrop.addEventListener("pointerdown", event => { if (event.target === dom.backdrop) closeSettings(); });
     dom.endButton.addEventListener("click", () => {
       if (state === "stageClear") { stageIndex++; startStage(); }
       else resetCampaign();
     });
     dom.credits.addEventListener("click", skipCredits);
+    dom.resumeGame.addEventListener("click", togglePause);
     window.addEventListener("keydown", event => {
-      if (event.key === "Escape" && modalOpen) closeSettings();
-      if (!gameStarted && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); skipCredits(); }
+      if (event.key === "Escape") {
+        if (modalOpen) { closeSettings(); return; }
+        if (gameStarted) { togglePause(); return; }
+      }
+      if (!gameStarted && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); skipCredits(); return; }
+      if ((event.key === "p" || event.key === "P") && gameStarted && !modalOpen) { togglePause(); return; }
+      if (!gameStarted || modalOpen || paused || state !== "playing") return;
+      const sel = selectedUnits();
+      if (event.ctrlKey || event.metaKey) {
+        const g = parseInt(event.key) - 1;
+        if (g >= 0 && g <= 2) { event.preventDefault(); controlGroups[g] = sel.map(u => u.id); return; }
+      }
+      const k = event.key;
+      if (k === "1" || k === "2" || k === "3") {
+        const g = parseInt(k) - 1;
+        const ids = new Set(controlGroups[g]);
+        selected.clear();
+        units.forEach(u => { if (u.hp > 0 && u.side === "player" && ids.has(u.id)) selected.add(u.id); });
+        updateHud(); return;
+      }
+      if (k === "a" || k === "A") { sel.forEach(u => { u.attackMove = true; u.moveTarget = { x: mouse.x, y: mouse.y }; u.attackTarget = null; }); return; }
+      if (k === "s" || k === "S") { sel.forEach(u => { u.moveTarget = null; u.attackTarget = null; u.holdPosition = false; u.attackMove = false; }); return; }
+      if (k === "h" || k === "H") { sel.forEach(u => { u.holdPosition = !u.holdPosition; if (u.holdPosition) { u.moveTarget = null; u.attackMove = false; } }); return; }
+      if (k === "Tab") {
+        event.preventDefault();
+        const kinds = [...new Set(units.filter(u => u.hp > 0 && u.side === "player").map(u => u.kind))];
+        if (!kinds.length) return;
+        tabKindIndex = (tabKindIndex + 1) % kinds.length;
+        selected.clear();
+        units.filter(u => u.hp > 0 && u.side === "player" && u.kind === kinds[tabKindIndex]).forEach(u => selected.add(u.id));
+        updateHud(); return;
+      }
     });
     window.addEventListener("resize", resizeCanvas);
     resizeCanvas();
