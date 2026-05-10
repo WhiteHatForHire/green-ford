@@ -455,6 +455,7 @@
         <div class="meta-row">
           <span class="chip" id="hudStage">Stage 1 / 4</span>
           <span class="chip" id="hudSoldiers">Soldiers 6</span>
+          <span class="chip" id="hudObjective" style="display:none"></span>
         </div>
       </section>
       <section class="control-panel">
@@ -540,13 +541,14 @@
       skirmisher: { side: "enemy", maxHp: 62, speed: 86, range: 72, interval: 1.15, damage: 8, radius: 10, color: "#b26036", accent: "#d7a56e", shape: "kite", bar: 22 },
       shaman: { side: "enemy", maxHp: 92, speed: 52, range: 88, interval: 2.1, damage: 18, radius: 12, color: "#7f3e55", accent: "#c6969f", shape: "star", bar: 24 },
       ranger: { side: "player", maxHp: 66, speed: 84, range: 120, interval: 1.4, damage: 10, radius: 10, color: "#7a9f62", accent: "#e4f0d0", shape: "circle", bar: 22 },
-      medic: { side: "player", maxHp: 80, speed: 76, range: 44, interval: 2.0, damage: 6, radius: 10, color: "#8faa8c", accent: "#e8f5e0", shape: "circle", bar: 22 }
+      medic: { side: "player", maxHp: 80, speed: 76, range: 44, interval: 2.0, damage: 6, radius: 10, color: "#8faa8c", accent: "#e8f5e0", shape: "circle", bar: 22 },
+      captain: { side: "enemy", maxHp: 240, speed: 70, range: 60, interval: 1.8, damage: 14, radius: 18, color: "#7a1010", accent: "#e84040", shape: "triangle", bar: 36 }
     };
     const stages = [
       { name: "Green Ford", bg: "#2b4a1f", terrain: "#172f12", player: ["rifle","rifle","rifle","rifle","scout","guard"], enemy: ["raider","raider","raider","raider","skirmisher"], polys: [{points:[[14,36],[154,18],[218,74],[190,134],[82,122],[28,92]],type:'forest'},{points:[[304,42],[438,28],[518,86],[492,148],[382,156],[286,112]],type:'forest'},{points:[[574,52],[760,22],[794,124],[704,182],[604,142]],type:'forest'},{points:[[62,454],[178,418],[250,488],[214,578],[84,566],[28,514]],type:'forest'},{points:[[456,420],[616,392],[752,468],[706,574],[544,590],[420,528]],type:'forest'},{points:[[580,260],[700,242],[748,322],[688,382],[598,362]],type:'ridge'},{points:[[270,440],[390,420],[430,490],[382,550],[262,548],[220,480]],type:'mire'}] },
-      { name: "Broken Orchard", bg: "#38451d", terrain: "#223011", player: ["rifle","rifle","scout","scout","guard","lancer"], enemy: ["raider","raider","skirmisher","skirmisher","brute","raider"], polys: [{points:[[22,88],[118,42],[202,72],[236,154],[142,180],[54,142]],type:'forest'},{points:[[290,14],[392,40],[424,118],[342,156],[264,92]],type:'forest'},{points:[[520,66],[650,30],[780,76],[724,160],[586,146]],type:'forest'},{points:[[106,350],[232,320],[316,390],[278,468],[144,476],[70,416]],type:'forest'},{points:[[488,366],[674,334],[776,442],[718,546],[548,554],[428,470]],type:'forest'},{points:[[160,222],[282,202],[322,282],[252,330],[148,300]],type:'ridge'},{points:[[578,432],[700,410],[756,488],[700,558],[558,566],[508,488]],type:'mire'}] },
-      { name: "Ash Ridge", bg: "#3d3f2a", terrain: "#262b19", player: ["rifle","rifle","guard","guard","lancer","lancer","scout"], enemy: ["raider","skirmisher","skirmisher","brute","brute","shaman","raider"], polys: [{points:[[10,20],[192,22],[226,100],[158,158],[36,122]],type:'forest'},{points:[[310,72],[440,36],[576,82],[530,184],[384,168]],type:'forest'},{points:[[650,10],[798,56],[770,204],[650,160],[592,80]],type:'forest'},{points:[[22,448],[160,372],[302,426],[254,580],[84,566]],type:'forest'},{points:[[392,372],[512,320],[698,378],[780,514],[626,590],[438,522]],type:'forest'},{points:[[342,232],[470,212],[512,300],[432,350],[322,322]],type:'ridge'},{points:[[120,442],[252,412],[300,480],[250,556],[108,570],[70,498]],type:'mire'}] },
-      { name: "Last Encampment", bg: "#263f33", terrain: "#142a22", player: ["rifle","rifle","rifle","scout","guard","guard","lancer","lancer"], enemy: ["raider","raider","skirmisher","skirmisher","brute","brute","shaman","shaman","raider"], polys: [{points:[[28,58],[162,20],[268,82],[220,182],[82,164]],type:'forest'},{points:[[338,12],[470,40],[534,116],[452,190],[330,142]],type:'forest'},{points:[[574,44],[736,24],[798,124],[732,210],[592,164]],type:'forest'},{points:[[34,396],[176,332],[312,386],[288,510],[142,586],[26,510]],type:'forest'},{points:[[436,344],[602,306],[770,390],[746,548],[548,584],[404,494]],type:'forest'},{points:[[242,232],[372,212],[412,300],[332,348],[220,308]],type:'ridge'},{points:[[520,422],[660,400],[730,478],[668,558],[512,570],[452,490]],type:'mire'}] }
+      { name: "Broken Orchard", bg: "#38451d", terrain: "#223011", objective: 'defend', time: 90, waveInterval: 22, waves: [["raider","raider","skirmisher"],["raider","skirmisher","skirmisher","raider"],["brute","raider","raider"],["shaman","skirmisher","raider"]], player: ["rifle","rifle","scout","scout","guard","lancer"], enemy: [], polys: [{points:[[22,88],[118,42],[202,72],[236,154],[142,180],[54,142]],type:'forest'},{points:[[290,14],[392,40],[424,118],[342,156],[264,92]],type:'forest'},{points:[[520,66],[650,30],[780,76],[724,160],[586,146]],type:'forest'},{points:[[106,350],[232,320],[316,390],[278,468],[144,476],[70,416]],type:'forest'},{points:[[488,366],[674,334],[776,442],[718,546],[548,554],[428,470]],type:'forest'},{points:[[160,222],[282,202],[322,282],[252,330],[148,300]],type:'ridge'},{points:[[578,432],[700,410],[756,488],[700,558],[558,566],[508,488]],type:'mire'}] },
+      { name: "Ash Ridge", bg: "#3d3f2a", terrain: "#262b19", objective: 'hold', holdTime: 30, zone: {x:400,y:300,r:55}, player: ["rifle","rifle","guard","guard","lancer","lancer","scout"], enemy: ["raider","skirmisher","skirmisher","brute","brute","shaman","raider"], polys: [{points:[[10,20],[192,22],[226,100],[158,158],[36,122]],type:'forest'},{points:[[310,72],[440,36],[576,82],[530,184],[384,168]],type:'forest'},{points:[[650,10],[798,56],[770,204],[650,160],[592,80]],type:'forest'},{points:[[22,448],[160,372],[302,426],[254,580],[84,566]],type:'forest'},{points:[[392,372],[512,320],[698,378],[780,514],[626,590],[438,522]],type:'forest'},{points:[[342,232],[470,212],[512,300],[432,350],[322,322]],type:'ridge'},{points:[[120,442],[252,412],[300,480],[250,556],[108,570],[70,498]],type:'mire'}] },
+      { name: "Last Encampment", bg: "#263f33", terrain: "#142a22", player: ["rifle","rifle","rifle","scout","guard","guard","lancer","lancer"], enemy: ["raider","raider","skirmisher","skirmisher","brute","brute","shaman","shaman","raider","captain"], polys: [{points:[[28,58],[162,20],[268,82],[220,182],[82,164]],type:'forest'},{points:[[338,12],[470,40],[534,116],[452,190],[330,142]],type:'forest'},{points:[[574,44],[736,24],[798,124],[732,210],[592,164]],type:'forest'},{points:[[34,396],[176,332],[312,386],[288,510],[142,586],[26,510]],type:'forest'},{points:[[436,344],[602,306],[770,390],[746,548],[548,584],[404,494]],type:'forest'},{points:[[242,232],[372,212],[412,300],[332,348],[220,308]],type:'ridge'},{points:[[520,422],[660,400],[730,478],[668,558],[512,570],[452,490]],type:'mire'}] }
     ];
     const dom = {
       title: document.getElementById("hudTitle"),
@@ -579,6 +581,7 @@
       pauseOverlay: document.getElementById("pauseOverlay"),
       resumeGame: document.getElementById("resumeGame"),
       abilityBtn: document.getElementById("abilityBtn"),
+      hudObjective: document.getElementById("hudObjective"),
       choiceCard: document.getElementById("choiceCard"),
       choiceOptions: document.getElementById("choiceOptions"),
       choiceCardSub: document.getElementById("choiceCardSub")
@@ -629,9 +632,14 @@
       rifle: { kind: 'bullet', speed: 520 }, scout: { kind: 'arrow', speed: 380 },
       lancer: { kind: 'bolt', speed: 440 }, raider: { kind: 'spear', speed: 320 },
       skirmisher: { kind: 'arrow', speed: 380 }, shaman: { kind: 'orb', speed: 240 },
-      ranger: { kind: 'arrow', speed: 400 }
+      ranger: { kind: 'arrow', speed: 400 },
+      captain: { kind: 'spear', speed: 340 }
     };
     let campaign = { survivors: [], unlockedKinds: [] };
+    let objectiveTimer = 0;
+    let objectiveHeld = 0;
+    let waveIndex = 0;
+    let waveTimer = 0;
 
     function loadSettings() {
       try { return { ...defaults, ...JSON.parse(localStorage.getItem("greenFordSettings") || "{}") }; }
@@ -731,6 +739,7 @@
       commandMarkers = [];
       particles = []; pHead = 0; pLive = 0;
       projectiles = []; damageNumbers = [];
+      objectiveTimer = 0; objectiveHeld = 0; waveIndex = 0; waveTimer = 0;
       const roster = campaign.survivors.length > 0
         ? campaign.survivors
         : stage.player.map(k => ({ kind: k, hp: unitDefs[k].maxHp, maxHp: unitDefs[k].maxHp }));
@@ -768,7 +777,7 @@
       else if (kind === 'scout') { tone(480, 0.05, "triangle", 0.05); tone(560, 0.04, "triangle", 0.03); }
       else if (kind === 'lancer') sweep(380, 160, 0.12, "sawtooth", 0.06);
       else if (kind === 'guard')  tone(220, 0.10, "square", 0.06);
-      else if (kind === 'brute')  sweep(200, 80, 0.18, "square", 0.07);
+      else if (kind === 'brute' || kind === 'captain') sweep(200, 80, 0.18, "square", 0.07);
       else if (kind === 'raider') sweep(500, 200, 0.10, "sawtooth", 0.05);
       else if (kind === 'ranger') tone(500, 0.05, "triangle", 0.04);
       else if (kind === 'medic') tone(240, 0.07, "sine", 0.04);
@@ -980,6 +989,14 @@
             }
           }
         }
+        if (unit.kind === 'captain' && !unit.charging && unit.abilityCd <= 0) {
+          let nearest = null, nDist = Infinity;
+          players.forEach(p => { const d2 = dist(unit, p); if (d2 < nDist && d2 < 240) { nDist = d2; nearest = p; } });
+          if (nearest) {
+            unit.chargeTarget = nearest; unit.charging = true; unit.abilityTimer = 2.5;
+            unit.abilityCd = rand(5, 8);
+          }
+        }
       });
     }
     function unitRank(unit) {
@@ -988,7 +1005,7 @@
       return null;
     }
     function awardKill(unit) {
-      if (!unit || unit.hp <= 0) return;
+      if (!unit || unit.hp <= 0 || unit.side !== 'player') return;
       unit.kills++;
       if (unit.kills >= 8 && unit.rankApplied < 2) {
         unit.maxHp = Math.round(unit.maxHp * 1.1);
@@ -1156,27 +1173,46 @@
     }
     function cullDead() {
       let dead = 0;
+      const spawns = [];
       units.forEach(unit => {
         if (unit.hp <= 0) {
           dead++;
           spawnDeath(unit);
           playDeathSound(unit.kind);
           if (unit.side === 'player') triggerShake(3, 0.15);
+          if (unit.kind === 'captain') {
+            for (let i = 0; i < 2; i++) spawns.push(createUnit('raider', Math.max(14, Math.min(W - 14, unit.x + rand(-50, 50))), Math.max(14, Math.min(H - 14, unit.y + rand(-50, 50)))));
+          }
         }
         if (unit.attackTarget && unit.attackTarget.hp <= 0) unit.attackTarget = null;
       });
       units = units.filter(unit => unit.hp > 0);
+      units.push(...spawns);
       pruneSelection();
     }
     function checkEnd() {
       if (state !== "playing") return;
       const enemies = units.filter(unit => unit.side === "enemy");
       const players = units.filter(unit => unit.side === "player");
-      if (players.length === 0) { state = "defeat"; playSound("defeat"); triggerShake(6, 0.4); }
-      else if (enemies.length === 0 && stageIndex >= stages.length - 1) { state = "complete"; playSound("victory"); triggerShake(6, 0.4); }
-      else if (enemies.length === 0) {
-        campaign.survivors = players.map(u => ({ kind: u.kind, hp: u.hp, maxHp: u.maxHp, kills: u.kills, rankApplied: u.rankApplied }));
-        state = "stageClear"; playSound("victory"); triggerShake(6, 0.4);
+      if (players.length === 0) { state = "defeat"; playSound("defeat"); triggerShake(6, 0.4); return; }
+      const stage = stages[stageIndex];
+      const isLast = stageIndex >= stages.length - 1;
+      const saveSurvivors = () => { campaign.survivors = players.map(u => ({ kind: u.kind, hp: u.hp, maxHp: u.maxHp, kills: u.kills, rankApplied: u.rankApplied })); };
+      if (stage.objective === 'defend') {
+        if (objectiveTimer >= stage.time) {
+          saveSurvivors();
+          if (isLast) { state = "complete"; } else { state = "stageClear"; }
+          playSound("victory"); triggerShake(6, 0.4);
+        }
+      } else if (stage.objective === 'hold') {
+        if (objectiveHeld >= stage.holdTime) {
+          saveSurvivors();
+          if (isLast) { state = "complete"; } else { state = "stageClear"; }
+          playSound("victory"); triggerShake(6, 0.4);
+        }
+      } else {
+        if (enemies.length === 0 && isLast) { state = "complete"; playSound("victory"); triggerShake(6, 0.4); }
+        else if (enemies.length === 0) { saveSurvivors(); state = "stageClear"; playSound("victory"); triggerShake(6, 0.4); }
       }
     }
     function updateParticles(dt) {
@@ -1204,6 +1240,23 @@
     function updateDamageNumbers(dt) {
       damageNumbers = damageNumbers.filter(n => (n.life -= dt) > 0);
     }
+    function updateObjective(dt) {
+      const stage = stages[stageIndex];
+      if (stage.objective === 'defend') {
+        objectiveTimer += dt;
+        waveTimer -= dt;
+        if (waveTimer <= 0 && waveIndex < stage.waves.length) {
+          stage.waves[waveIndex].forEach(kind => units.push(createUnit(kind, rand(585, 745), rand(170, 430))));
+          waveIndex++;
+          waveTimer = stage.waveInterval;
+        }
+      } else if (stage.objective === 'hold') {
+        const z = stage.zone;
+        if (units.some(u => u.hp > 0 && u.side === 'player' && Math.hypot(u.x - z.x, u.y - z.y) <= z.r)) {
+          objectiveHeld = Math.min(objectiveHeld + dt, stage.holdTime);
+        }
+      }
+    }
     function updateMedics(dt) {
       units.forEach(unit => {
         if (unit.kind !== 'medic' || unit.hp <= 0) return;
@@ -1227,6 +1280,7 @@
       updateEnemyAI(dt);
       updateEnemyAbilities(dt);
       updatePlayerAutoAttack();
+      updateObjective(dt);
       updateMedics(dt);
       updateUnits(dt);
       updateCombat(dt);
@@ -1442,6 +1496,7 @@
       if (unit.kind === "brute") drawPoly([[16,-12],[16,12],[-11,15],[-17,0],[-11,-15]], ctx.fillStyle, ctx.strokeStyle);
       else if (unit.kind === "skirmisher") drawPoly([[16,0],[-4,10],[-14,0],[-4,-10]], ctx.fillStyle, ctx.strokeStyle);
       else if (unit.kind === "shaman") drawPoly([[15,0],[4,7],[-4,12],[-13,0],[-4,-12],[4,-7]], ctx.fillStyle, ctx.strokeStyle);
+      else if (unit.kind === "captain") { ctx.lineWidth = 3; drawPoly([[22,0],[-18,18],[-12,0],[-18,-18]], ctx.fillStyle, ctx.strokeStyle); }
       else drawPoly([[15,0],[-12,12],[-8,0],[-12,-12]], ctx.fillStyle, ctx.strokeStyle);
       ctx.strokeStyle = d.accent;
       ctx.lineWidth = 1.5;
@@ -1625,12 +1680,33 @@
       ctx.globalAlpha = 1;
       ctx.textAlign = 'left';
     }
+    function drawObjectiveZone() {
+      const stage = stages[stageIndex];
+      if (stage.objective !== 'hold') return;
+      const z = stage.zone;
+      const occupied = units.some(u => u.hp > 0 && u.side === 'player' && Math.hypot(u.x - z.x, u.y - z.y) <= z.r);
+      const progress = objectiveHeld / stage.holdTime;
+      ctx.save();
+      ctx.beginPath(); ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2);
+      ctx.fillStyle = occupied ? 'rgba(199,177,111,0.14)' : 'rgba(199,177,111,0.06)';
+      ctx.fill();
+      ctx.beginPath(); ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2);
+      ctx.strokeStyle = occupied ? 'rgba(199,177,111,0.55)' : 'rgba(199,177,111,0.25)';
+      ctx.lineWidth = 1.5; ctx.stroke();
+      if (progress > 0) {
+        ctx.beginPath();
+        ctx.arc(z.x, z.y, z.r + 5, -Math.PI / 2, -Math.PI / 2 + progress * Math.PI * 2);
+        ctx.strokeStyle = 'rgba(199,177,111,0.75)'; ctx.lineWidth = 3; ctx.stroke();
+      }
+      ctx.restore();
+    }
     function render() {
       const stage = stages[stageIndex];
       ctx.fillStyle = stage.bg;
       ctx.fillRect(0, 0, W, H);
       if (shake.t > 0) { ctx.save(); ctx.translate(rand(-shake.amp, shake.amp), rand(-shake.amp, shake.amp)); }
       drawTerrain();
+      drawObjectiveZone();
       drawParticles();
       drawProjectiles();
       drawSelectionRings();
@@ -1672,6 +1748,17 @@
         dom.abilityBtn.disabled = rep.abilityCd > 0;
         dom.abilityBtn.style.display = '';
       } else { dom.abilityBtn.style.display = 'none'; }
+      const stg = stages[stageIndex];
+      if (stg.objective === 'defend') {
+        const remaining = Math.max(0, stg.time - objectiveTimer);
+        dom.hudObjective.textContent = `Hold Out: ${Math.ceil(remaining)}s`;
+        dom.hudObjective.style.display = '';
+      } else if (stg.objective === 'hold') {
+        dom.hudObjective.textContent = `Ford: ${Math.floor(objectiveHeld)} / ${stg.holdTime}s`;
+        dom.hudObjective.style.display = '';
+      } else {
+        dom.hudObjective.style.display = 'none';
+      }
       dom.tutorial.classList.toggle("faded", tutorialUsed);
       dom.endPanel.classList.toggle("visible", state !== "playing" && state !== "choosing" && gameStarted);
       if (state === "stageClear") { dom.endTitle.textContent = "Stage Clear"; dom.endSubtitle.textContent = "The next raid is forming."; dom.endButton.textContent = "Next Stage"; }
